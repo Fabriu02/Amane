@@ -1,0 +1,1622 @@
+openapi: 3.1.0
+info:
+  title: Amane API
+  version: 1.0.0
+  summary: API REST de Amane (Anime Tracker & Discovery)
+  description: >-
+    Contrato API-First de Amane (v1). Cumple con requirements.md v1.0-final (43 RN-xxx),
+    architect.md v1.0-final y ADR-001 a ADR-008. Todas las fechas/horas se intercambian en UTC
+    (ISO-8601 con sufijo Z), los identificadores de recurso son UUIDv7 y los errores siguen RFC 9457.
+  license:
+    name: MIT
+servers:
+  - url: /api/v1
+    description: API v1 (versión mayor actual)
+
+tags:
+  - name: Auth & Profile
+    description: Autenticación OIDC, onboarding, privacidad, exportación GDPR y baja/reactivación (F-AUTH-001..006, F-TRK-006)
+  - name: Catalog & News
+    description: Búsqueda de catálogo, ficha detallada, tendencias, temporada actual y feed de secuelas (F-TRK-001, F-NOT-001)
+  - name: Tracker
+    description: Lista personal de animes, progreso de episodios, rewatch y calificaciones (F-TRK-002..007)
+  - name: Social & Recommendations
+    description: Amistades bilaterales, bloqueos silenciosos y buzón de recomendaciones (F-SOC-001..006)
+  - name: Discovery
+    description: Motor de recomendaciones automáticas por afinidad (F-REC-001)
+  - name: Notifications
+    description: Centro de notificaciones In-App y preferencias de email opt-in (F-NTF-001..002)
+
+security:
+  - bearerAuth: []
+
+paths:
+  # =========================================================================
+  # AUTH & PROFILE (F-AUTH-001..006, F-TRK-006)
+  # =========================================================================
+  /me:
+    get:
+      tags: [Auth & Profile]
+      operationId: getCurrentUser
+      summary: Obtener perfil y estado de cuenta del usuario autenticado (F-AUTH-001)
+      description: Accesible en estados PENDING_ONBOARDING, ACTIVE y PENDING_DELETION.
+      responses:
+        '200':
+          description: Perfil actual del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Auth & Profile]
+      operationId: updateProfileAndPrivacy
+      summary: Actualizar biografía y visibilidad de lista/notas (F-TRK-006, RN-024..025)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Perfil actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /me/onboarding:
+    post:
+      tags: [Auth & Profile]
+      operationId: completeOnboarding
+      summary: Completar onboarding asignando username único y consentimiento email opt-in (F-AUTH-002, RN-016, RN-018)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteOnboardingRequest'
+      responses:
+        '200':
+          description: Cuenta activada (ACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/logout:
+    post:
+      tags: [Auth & Profile]
+      operationId: logout
+      summary: Registrar cierre de sesión (F-AUTH-003)
+      responses:
+        '204':
+          description: Sesión cerrada
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /me/deletion-request:
+    post:
+      tags: [Auth & Profile]
+      operationId: requestAccountDeletion
+      summary: Solicitar eliminación de cuenta con período de gracia de 30 días (F-AUTH-004, RN-020)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeletionRequest'
+      responses:
+        '200':
+          description: Cuenta transicionada a PENDING_DELETION
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeletionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/reactivate:
+    post:
+      tags: [Auth & Profile]
+      operationId: reactivateAccount
+      summary: Cancelar baja y reactivar cuenta dentro de los 30 días de gracia (F-AUTH-005, RN-021)
+      responses:
+        '200':
+          description: Cuenta reactivada a ACTIVE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/export:
+    get:
+      tags: [Auth & Profile]
+      operationId: exportUserData
+      summary: Exportar copia completa de datos personales en JSON (F-AUTH-006, RN-023, ADR-002)
+      responses:
+        '200':
+          description: Archivo JSON portable con perfil, preferencias y lista completa con externalIds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDataExport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # =========================================================================
+  # CATALOG & NEWS (F-TRK-001, F-NOT-001 — Acceso público GUEST + ACTIVE)
+  # =========================================================================
+  /animes:
+    get:
+      tags: [Catalog & News]
+      operationId: searchAnimes
+      summary: Buscar animes por título, género o formato (F-TRK-001, RN-041, ADR-003)
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Texto de búsqueda (mínimo 3 caracteres cuando se informa)
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 100
+        - name: format
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnimeFormat'
+        - name: genre
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Resultados paginados con indicador catalogDegraded si aplica fallback local
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeSearchPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /animes/{animeId}:
+    get:
+      tags: [Catalog & News]
+      operationId: getAnimeById
+      summary: Obtener ficha detallada de un anime (F-TRK-001, RN-012, RN-041)
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+      responses:
+        '200':
+          description: Ficha completa del anime con métricas comunitarias y relaciones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /catalog/trending:
+    get:
+      tags: [Catalog & News]
+      operationId: getTrendingAnimes
+      summary: Top 20 tendencias globales (F-NOT-001, ADR-004)
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de tendencias actuales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogFeedResponse'
+
+  /catalog/seasonal:
+    get:
+      tags: [Catalog & News]
+      operationId: getSeasonalAnimes
+      summary: Top 20 destacados de la temporada actual JST (F-NOT-001, ADR-004)
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [POPULARITY, SCORE]
+            default: POPULARITY
+      responses:
+        '200':
+          description: Destacados de la temporada actual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeasonalFeedResponse'
+
+  /me/news/sequels:
+    get:
+      tags: [Catalog & News]
+      operationId: getSequelAlertsFeed
+      summary: Feed personalizado de secuelas, películas y OVAs de obras seguidas (F-NOT-001, RN-043)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Novedades de secuelas vinculadas a animes en lista del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SequelAlertPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # =========================================================================
+  # TRACKER PERSONAL (F-TRK-002..007)
+  # =========================================================================
+  /me/list:
+    get:
+      tags: [Tracker]
+      operationId: getMyAnimeList
+      summary: Listar animes del usuario autenticado (con filtro por estado y paginación)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/WatchStatus'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Entradas de lista personal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Tracker]
+      operationId: addAnimeToList
+      summary: Agregar anime a lista personal (F-TRK-002, RN-001, RN-040, RN-042)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddAnimeEntryRequest'
+      responses:
+        '201':
+          description: Entrada creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/list/{animeId}:
+    patch:
+      tags: [Tracker]
+      operationId: updateAnimeEntry
+      summary: Actualizar estado, puntuación (1-10) o notas privadas de una entrada (F-TRK-003, RN-004, RN-040)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAnimeEntryRequest'
+      responses:
+        '200':
+          description: Entrada actualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Tracker]
+      operationId: deleteAnimeEntry
+      summary: Eliminar una entrada de la lista personal (F-TRK-007, RN-026)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+      responses:
+        '204':
+          description: Entrada eliminada
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /me/list/{animeId}/progress:
+    patch:
+      tags: [Tracker]
+      operationId: updateEpisodeProgress
+      summary: Incrementar (+1), decrementar (-1) o fijar episodios vistos (F-TRK-003, RN-002..003, RN-027, RN-039..042)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProgressRequest'
+      responses:
+        '200':
+          description: Progreso actualizado (con transición automática si aplica)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/list/{animeId}/rewatch:
+    post:
+      tags: [Tracker]
+      operationId: startRewatch
+      summary: Iniciar rewatch de una obra completada con final definido (F-TRK-004, RN-011, RN-035)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+      responses:
+        '200':
+          description: Rewatch iniciado (estado WATCHING, episodiosVistos=0, rewatchActivo=true)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Tracker]
+      operationId: cancelRewatch
+      summary: Cancelar un rewatch activo restaurando COMPLETED sin alterar vecesRevisto (F-TRK-004, RN-028)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+      responses:
+        '200':
+          description: Rewatch cancelado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /users/{username}/list:
+    get:
+      tags: [Tracker]
+      operationId: getUserAnimeList
+      summary: Consultar lista pública o de amigo respetando privacidad y bloqueos (F-TRK-006, RN-024..025, RN-031)
+      parameters:
+        - $ref: '#/components/parameters/UsernamePath'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/WatchStatus'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Lista del usuario (campo notes omitido si no cumple RN-025)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEntryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # =========================================================================
+  # SOCIAL & RECOMMENDATIONS (F-SOC-001..006)
+  # =========================================================================
+  /friendships:
+    get:
+      tags: [Social & Recommendations]
+      operationId: listFriendships
+      summary: Listar amistades aceptadas y solicitudes pendientes (F-SOC-001, F-SOC-004)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ACCEPTED, PENDING_INCOMING, PENDING_OUTGOING]
+            default: ACCEPTED
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Lista paginada de vínculos de amistad
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Social & Recommendations]
+      operationId: sendFriendRequest
+      summary: Enviar solicitud de amistad (F-SOC-001, RN-029, RN-031..032, RN-034)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendFriendRequest'
+      responses:
+        '201':
+          description: Solicitud enviada en estado PENDING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /friendships/{friendshipId}/accept:
+    post:
+      tags: [Social & Recommendations]
+      operationId: acceptFriendRequest
+      summary: Aceptar solicitud de amistad recibida (F-SOC-004)
+      parameters:
+        - $ref: '#/components/parameters/FriendshipIdPath'
+      responses:
+        '200':
+          description: Amistad aceptada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /friendships/{friendshipId}/reject:
+    post:
+      tags: [Social & Recommendations]
+      operationId: rejectFriendRequest
+      summary: Rechazar solicitud recibida activando enfriamiento de 24 horas (F-SOC-004, RN-029)
+      parameters:
+        - $ref: '#/components/parameters/FriendshipIdPath'
+      responses:
+        '204':
+          description: Solicitud rechazada y cooldown de 24h activado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /friendships/{friendshipId}:
+    delete:
+      tags: [Social & Recommendations]
+      operationId: cancelOrDissolveFriendship
+      summary: Cancelar solicitud saliente (cooldown 24h, RN-029) o disolver amistad bilateral (RN-030)
+      parameters:
+        - $ref: '#/components/parameters/FriendshipIdPath'
+      responses:
+        '204':
+          description: Vínculo cancelado o disuelto
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /blocks:
+    get:
+      tags: [Social & Recommendations]
+      operationId: listBlockedUsers
+      summary: Consultar lista de usuarios bloqueados (F-SOC-006, RN-031)
+      responses:
+        '200':
+          description: Usuarios bloqueados por el usuario autenticado
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BlockedUserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Social & Recommendations]
+      operationId: blockUser
+      summary: Bloquear silenciosamente a un usuario (F-SOC-006, RN-031)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockUserRequest'
+      responses:
+        '204':
+          description: Bloqueo aplicado silenciosamente
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /blocks/{blockedUserId}:
+    delete:
+      tags: [Social & Recommendations]
+      operationId: unblockUser
+      summary: Desbloquear a un usuario (F-SOC-006, RN-031)
+      parameters:
+        - name: blockedUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Bloqueo removido
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /recommendations:
+    get:
+      tags: [Social & Recommendations]
+      operationId: getRecommendationInbox
+      summary: Consultar buzón de recomendaciones recibidas o enviadas (F-SOC-003)
+      parameters:
+        - name: direction
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [RECEIVED, SENT]
+            default: RECEIVED
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/RecommendationStatus'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Lista paginada de recomendaciones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Social & Recommendations]
+      operationId: sendRecommendation
+      summary: Enviar recomendación directa a un amigo (F-SOC-002, RN-005..008, RN-033..034)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendRecommendationRequest'
+      responses:
+        '201':
+          description: Recomendación creada en estado PENDING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /recommendations/{recommendationId}/accept:
+    post:
+      tags: [Social & Recommendations]
+      operationId: acceptRecommendation
+      summary: Aceptar recomendación sincronizando con la lista personal (F-SOC-003, RN-009)
+      parameters:
+        - $ref: '#/components/parameters/RecommendationIdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptRecommendationRequest'
+      responses:
+        '200':
+          description: Recomendación aceptada y entrada sincronizada sin duplicados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /recommendations/{recommendationId}/dismiss:
+    post:
+      tags: [Social & Recommendations]
+      operationId: dismissRecommendation
+      summary: Descartar una recomendación recibida (F-SOC-003)
+      parameters:
+        - $ref: '#/components/parameters/RecommendationIdPath'
+      responses:
+        '204':
+          description: Recomendación marcada como DISMISSED
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # =========================================================================
+  # DISCOVERY (F-REC-001)
+  # =========================================================================
+  /me/discovery:
+    get:
+      tags: [Discovery]
+      operationId: getAffinityDiscovery
+      summary: Obtener recomendaciones automáticas por afinidad con explicación natural o cold start (F-REC-001, RN-010, RN-036..038)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 15
+      responses:
+        '200':
+          description: Sugerencias personalizadas o tendencias en cold start
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  # =========================================================================
+  # NOTIFICATIONS (F-NTF-001..002)
+  # =========================================================================
+  /me/notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: Listar notificaciones In-App y contador de no leídas (F-NTF-001)
+      parameters:
+        - name: unreadOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Bandeja de notificaciones con unreadCount
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /me/notifications/{notificationId}/read:
+    patch:
+      tags: [Notifications]
+      operationId: markNotificationAsRead
+      summary: Marcar una notificación como leída (F-NTF-001)
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Notificación marcada como leída
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /me/notification-preferences:
+    get:
+      tags: [Notifications]
+      operationId: getNotificationPreferences
+      summary: Consultar preferencias de notificación por correo (F-NTF-002, RN-018)
+      responses:
+        '200':
+          description: Preferencias actuales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Notifications]
+      operationId: updateNotificationPreferences
+      summary: Actualizar preferencias opt-in de notificación por email (F-NTF-002, RN-018)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferences'
+      responses:
+        '200':
+          description: Preferencias actualizadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+# ===========================================================================
+# COMPONENTS
+# ===========================================================================
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT OIDC emitido por el IdP federado configurado (ADR-007, RN-015).
+
+  parameters:
+    AnimeIdPath:
+      name: animeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UsernamePath:
+      name: username
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9]{3,20}$'
+    FriendshipIdPath:
+      name: friendshipId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RecommendationIdPath:
+      name: recommendationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+
+  responses:
+    BadRequest:
+      description: Error de validación de entrada
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: Token ausente, expirado o inválido (RN-015)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: Acceso denegado por estado de cuenta o política de privacidad
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Recurso inexistente u oculto por bloqueo silencioso (RN-031)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: Violación de unicidad o conflicto de concurrencia Optimistic Locking
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnprocessableEntity:
+      description: Violación de regla de negocio del dominio (RN-xxx)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    TooManyRequests:
+      description: Cuota diaria/pendiente o rate limit técnico excedido (RN-032..034)
+      headers:
+        Retry-After:
+          description: Segundos sugeridos antes de reintentar
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail, errorCode, timestamp]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errorCode:
+          type: string
+          description: Código estable máquina-legible (ADR-006)
+          examples:
+            - ONBOARDING_REQUIRED
+            - ACCOUNT_PENDING_DELETION
+            - DUPLICATE_ANIME_ENTRY
+            - REWATCH_NOT_ALLOWED
+            - FRIENDSHIP_COOLDOWN_ACTIVE
+            - RATE_LIMIT_EXCEEDED
+        timestamp:
+          type: string
+          format: date-time
+        fieldErrors:
+          type: object
+          additionalProperties:
+            type: string
+
+    AccountStatus:
+      type: string
+      enum: [PENDING_ONBOARDING, ACTIVE, PENDING_DELETION, DELETED]
+
+    Visibility:
+      type: string
+      enum: [PUBLIC, FRIENDS_ONLY, PRIVATE]
+
+    AnimeFormat:
+      type: string
+      enum: [TV, MOVIE, OVA, ONA, SPECIAL]
+
+    AiringStatus:
+      type: string
+      enum: [AIRING, FINISHED, NOT_YET_AIRED]
+
+    AnimeSeason:
+      type: string
+      enum: [WINTER, SPRING, SUMMER, FALL]
+
+    WatchStatus:
+      type: string
+      enum: [PLANNING, WATCHING, COMPLETED, ON_HOLD, DROPPED]
+
+    RecommendationStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, DISMISSED]
+
+    NotificationType:
+      type: string
+      enum: [FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, RECOMMENDATION_RECEIVED, SEQUEL_AIRING_ALERT]
+
+    CurrentUserProfile:
+      type: object
+      required: [id, accountStatus, listVisibility, notesVisibility, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+          format: email
+        accountStatus:
+          $ref: '#/components/schemas/AccountStatus'
+        bio:
+          type: [string, 'null']
+          maxLength: 250
+        listVisibility:
+          $ref: '#/components/schemas/Visibility'
+        notesVisibility:
+          $ref: '#/components/schemas/Visibility'
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: [string, 'null']
+          format: date-time
+        scheduledDeletionAt:
+          type: [string, 'null']
+          format: date-time
+
+    CompleteOnboardingRequest:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+          pattern: '^[a-zA-Z0-9]{3,20}$'
+        emailPreferences:
+          $ref: '#/components/schemas/NotificationPreferences'
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        bio:
+          type: [string, 'null']
+          maxLength: 250
+        listVisibility:
+          $ref: '#/components/schemas/Visibility'
+        notesVisibility:
+          $ref: '#/components/schemas/Visibility'
+
+    AccountDeletionRequest:
+      type: object
+      required: [confirmUsername]
+      properties:
+        confirmUsername:
+          type: string
+          description: Debe coincidir exactamente con el username del usuario (F-AUTH-004)
+
+    AccountDeletionResponse:
+      type: object
+      required: [accountStatus, scheduledDeletionAt]
+      properties:
+        accountStatus:
+          $ref: '#/components/schemas/AccountStatus'
+        scheduledDeletionAt:
+          type: string
+          format: date-time
+
+    ExternalIds:
+      type: object
+      properties:
+        anilistId:
+          type: [string, 'null']
+        malId:
+          type: [string, 'null']
+
+    AnimeSummary:
+      type: object
+      required: [id, canonicalTitle, format, airingStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        canonicalTitle:
+          type: string
+        format:
+          $ref: '#/components/schemas/AnimeFormat'
+        totalEpisodes:
+          type: [integer, 'null']
+        durationMinutes:
+          type: [integer, 'null']
+        airingStatus:
+          $ref: '#/components/schemas/AiringStatus'
+        season:
+          oneOf:
+            - $ref: '#/components/schemas/AnimeSeason'
+            - type: 'null'
+        seasonYear:
+          type: [integer, 'null']
+        coverImageUrl:
+          type: [string, 'null']
+          format: uri
+        globalScore:
+          type: [number, 'null']
+
+    RewatchMetric:
+      type: object
+      properties:
+        rewatchIndex:
+          type: [number, 'null']
+          description: Porcentaje bayesiano (0.0 a 100.0) o null si completedCount=0 (RN-012)
+        completedCount:
+          type: integer
+        confidenceLabel:
+          type: [string, 'null']
+          enum: [IN_CALIBRATION, REPRESENTATIVE_SAMPLE, null]
+
+    AnimeDetail:
+      allOf:
+        - $ref: '#/components/schemas/AnimeSummary'
+        - type: object
+          properties:
+            startDate:
+              type: [string, 'null']
+              format: date
+            genres:
+              type: array
+              items:
+                type: string
+            studios:
+              type: array
+              items:
+                type: string
+            externalIds:
+              $ref: '#/components/schemas/ExternalIds'
+            rewatchMetric:
+              $ref: '#/components/schemas/RewatchMetric'
+            sequels:
+              type: array
+              items:
+                $ref: '#/components/schemas/AnimeSummary'
+
+    AnimeSearchPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages, catalogDegraded]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeSummary'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+        catalogDegraded:
+          type: boolean
+          description: true cuando AniList no está disponible y se muestran resultados del caché local (ADR-003)
+
+    CatalogFeedResponse:
+      type: object
+      required: [items, catalogDegraded]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeSummary'
+        catalogDegraded:
+          type: boolean
+
+    SeasonalFeedResponse:
+      allOf:
+        - $ref: '#/components/schemas/CatalogFeedResponse'
+        - type: object
+          required: [season, seasonYear]
+          properties:
+            season:
+              $ref: '#/components/schemas/AnimeSeason'
+            seasonYear:
+              type: integer
+
+    SequelAlertItem:
+      type: object
+      required: [followedAnime, sequelAnime, relationType]
+      properties:
+        followedAnime:
+          $ref: '#/components/schemas/AnimeSummary'
+        sequelAnime:
+          $ref: '#/components/schemas/AnimeSummary'
+        relationType:
+          type: string
+          enum: [SEQUEL, SPIN_OFF, SIDE_STORY]
+
+    SequelAlertPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/SequelAlertItem'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    AddAnimeEntryRequest:
+      type: object
+      required: [animeId, status]
+      properties:
+        animeId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/WatchStatus'
+        score:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+        notes:
+          type: [string, 'null']
+          maxLength: 500
+
+    UpdateAnimeEntryRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/WatchStatus'
+        score:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+        notes:
+          type: [string, 'null']
+          maxLength: 500
+
+    UpdateProgressRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [INCREMENT, DECREMENT, SET]
+        episodesWatched:
+          type: [integer, 'null']
+          minimum: 0
+          description: Requerido únicamente cuando mode = SET
+
+    AnimeEntryResponse:
+      type: object
+      required: [id, anime, status, episodesWatched, rewatchCount, rewatchActive, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        anime:
+          $ref: '#/components/schemas/AnimeSummary'
+        status:
+          $ref: '#/components/schemas/WatchStatus'
+        episodesWatched:
+          type: integer
+        rewatchCount:
+          type: integer
+        rewatchActive:
+          type: boolean
+        score:
+          type: [integer, 'null']
+        notes:
+          type: [string, 'null']
+        updatedAt:
+          type: string
+          format: date-time
+
+    AnimeEntryPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeEntryResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    SendFriendRequest:
+      type: object
+      required: [targetUsername]
+      properties:
+        targetUsername:
+          type: string
+          pattern: '^[a-zA-Z0-9]{3,20}$'
+
+    FriendshipResponse:
+      type: object
+      required: [id, friendUserId, friendUsername, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        friendUserId:
+          type: string
+          format: uuid
+        friendUsername:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED]
+        createdAt:
+          type: string
+          format: date-time
+
+    FriendshipPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendshipResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    BlockUserRequest:
+      type: object
+      required: [targetUsername]
+      properties:
+        targetUsername:
+          type: string
+
+    BlockedUserResponse:
+      type: object
+      required: [userId, username, blockedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        blockedAt:
+          type: string
+          format: date-time
+
+    SendRecommendationRequest:
+      type: object
+      required: [recipientUsername, animeId, reason]
+      properties:
+        recipientUsername:
+          type: string
+        animeId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 280
+        confirmIfDropped:
+          type: boolean
+          default: false
+          description: Confirmación explícita cuando el destinatario tiene la obra en DROPPED (RN-007)
+
+    AcceptRecommendationRequest:
+      type: object
+      properties:
+        targetStatus:
+          type: string
+          enum: [PLANNING, WATCHING]
+          default: PLANNING
+          description: Permite reactivar obras en ON_HOLD o DROPPED a PLANNING o WATCHING (RN-009)
+
+    RecommendationResponse:
+      type: object
+      required: [id, anime, reason, status, sentAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        senderUsername:
+          type: [string, 'null']
+          description: null si la cuenta emisora fue purgada bajo GDPR (RN-022)
+        recipientUsername:
+          type: string
+        anime:
+          $ref: '#/components/schemas/AnimeSummary'
+        reason:
+          type: string
+        status:
+          $ref: '#/components/schemas/RecommendationStatus'
+        sentAt:
+          type: string
+          format: date-time
+
+    RecommendationPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendationResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    DiscoveryItem:
+      type: object
+      required: [anime, explanation]
+      properties:
+        anime:
+          $ref: '#/components/schemas/AnimeSummary'
+        explanation:
+          type: string
+          description: Explicación en lenguaje natural limpio sin tecnicismos numéricos (RN-037)
+
+    DiscoveryResponse:
+      type: object
+      required: [coldStart, items]
+      properties:
+        coldStart:
+          type: boolean
+          description: true cuando el usuario tiene menos de 3 obras calificadas >= 7 (RN-038)
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveryItem'
+
+    NotificationPreferences:
+      type: object
+      required: [emailRecommendations, emailFriendRequests, emailSequels]
+      properties:
+        emailRecommendations:
+          type: boolean
+          default: false
+        emailFriendRequests:
+          type: boolean
+          default: false
+        emailSequels:
+          type: boolean
+          default: false
+
+    NotificationItem:
+      type: object
+      required: [id, type, title, message, actionUrl, read, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/NotificationType'
+        title:
+          type: string
+        message:
+          type: string
+        actionUrl:
+          type: string
+        read:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    NotificationPage:
+      type: object
+      required: [content, unreadCount, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+        unreadCount:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    UserDataExport:
+      type: object
+      required: [exportedAt, profile, notificationPreferences, list]
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        profile:
+          $ref: '#/components/schemas/CurrentUserProfile'
+        notificationPreferences:
+          $ref: '#/components/schemas/NotificationPreferences'
+        list:
+          type: array
+          items:
+            type: object
+            required: [animeId, canonicalTitle, externalIds, status, episodesWatched, rewatchCount]
+            properties:
+              animeId:
+                type: string
+                format: uuid
+              canonicalTitle:
+                type: string
+              externalIds:
+                $ref: '#/components/schemas/ExternalIds'
+              status:
+                $ref: '#/components/schemas/WatchStatus'
+              episodesWatched:
+                type: integer
+              rewatchCount:
+                type: integer
+              score:
+                type: [integer, 'null']
+              notes:
+                type: [string, 'null']
+              updatedAt:
+                type: string
+                format: date-time
