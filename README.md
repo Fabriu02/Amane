@@ -1,98 +1,198 @@
-#  Amane 
+# Amane
 
-> **Un tracker de anime minimalista y centrado en el descubrimiento, recomendaciones entre amigos y seguimiento de novedades.**
+<p align="center">
+  <strong><a href="#english">English</a></strong> &nbsp;·&nbsp; <strong><a href="#español">Español</a></strong>
+</p>
 
-[![Metodología](https://img.shields.io/badge/Metodolog%C3%ADa-Spec--Driven%20Development%20(SDD)-8A2BE2)](./specs/requirements.md)
-[![Fase](https://img.shields.io/badge/Estado-Planificaci%C3%B3n%20%2F%20Spec%20First-blue)]()
-[![Backend](https://img.shields.io/badge/Lenguaje-Java-orange)](https://www.java.com)
-[![Arquitectura](https://img.shields.io/badge/Arquitectura-Hexagonal%20%2F%20API--First-success)]()
-
----
-
-##  Acerca de Amane
-
-**Amane** nace de la inspiración en herramientas ligeras y directas como *Trackma*, pero dando un paso adelante en una de las mayores necesidades de la comunidad: **el descubrimiento de contenido y el intercambio cercano de recomendaciones**.
-
-### ¿Qué problema resuelve?
-* **Sobrecarga visual y cognitiva:** Las plataformas masivas tradicionales (MyAnimeList, AniList) están sobrecargadas de foros, muros públicos y elementos que entorpecen la tarea primordial: *actualizar rápido lo que estás viendo y saber qué ver a continuación*.
-* **Recomendaciones perdidas en el chat:** Cuando un amigo te recomienda un anime en WhatsApp o Discord, el mensaje suele quedar en el olvido. Amane introduce un buzón formal y accionable en tu perfil para recibir sugerencias de tus amigos y enviarlas a tu lista de pendientes con un solo clic.
+<p align="center">
+  <a href="./specs/requirements.md"><img src="https://img.shields.io/badge/Methodology-Spec--Driven%20Development%20(SDD)-8A2BE2" alt="SDD"></a>
+  <a href="./specs/architect.md"><img src="https://img.shields.io/badge/Status-Phase%201%20Closed%20%2F%20Ready%20for%20Backend-blue" alt="Status"></a>
+  <a href="https://www.java.com"><img src="https://img.shields.io/badge/Backend-Java%2021%20%2F%20Spring%20Boot-orange" alt="Java 21 / Spring Boot"></a>
+  <a href="./specs/openapi.yaml"><img src="https://img.shields.io/badge/Architecture-Hexagonal%20%2F%20API--First-success" alt="Hexagonal / API-First"></a>
+</p>
 
 ---
 
-##  Pilares y Funcionalidades Principales
+<a id="english"></a>
+## English
 
-###  1. Tracker Minimalista y Ágil
-* Control de estados canónicos: `Plan to Watch`, `Watching`, `Completed`, `On Hold` y `Dropped`.
-* Actualización rápida de progreso de episodios (`+1` instantáneo sin recargas molestas).
-* Puntuación personal (escala 1 a 10) y notas privadas.
+> **A minimalist anime tracker focused on discovery, direct friend-to-friend recommendations, and automated sequel alerts.**
 
-###  2. Sistema de Rewatch e Índice de Revisitado (Rewatchability)
-* **Contador de revisualizaciones:** Registra cuántas veces has vuelto a ver tus animes favoritos (`vecesRevisto`).
-* **Índice de Revisitado Comunitario:** Métrica porcentual que mide qué tan atractiva es una serie para ser vista nuevamente según el comportamiento de la comunidad.
+### About Amane
 
-###  3. Círculo Social y Buzón de Recomendaciones
-* Amistades bilaterales consentidas.
-* Envío de recomendaciones directas con nota personalizada explicativa (*"Tenés que ver esto por la animación"*).
-* Aceptación en un clic: la recomendación se transfiere directamente a tu lista de `Plan to Watch`.
+**Amane** draws inspiration from lightweight, direct tools like *Trackma*, while solving one of the biggest gaps in the community: **content discovery and close-circle recommendations**.
 
-###  4. Motor de Descubrimiento por Afinidad
-* Recomendaciones automáticas basadas en tus mejores calificaciones, géneros preferidos y estudios de animación.
-* Algoritmo con **explicabilidad**: cada sugerencia detalla el por qué se te recomienda.
-
-###  5. Feed Inteligente de Novedades y Secuelas
-* Alertas automáticas cuando se anuncian o estrenan nuevas temporadas, películas o spin-offs de las franquicias que ya viste o estás siguiendo.
-* Tendencias y destacados de la temporada actual.
+#### What problem does it solve?
+- **Visual and cognitive overload:** Traditional massive platforms (MyAnimeList, AniList) are packed with public forums, feeds, and social noise that get in the way of the primary goal: *quickly updating what you are watching and knowing what to watch next*.
+- **Recommendations lost in chat:** When a friend recommends an anime on WhatsApp or Discord, the message gets buried in chat history. Amane introduces a dedicated, actionable inbox in your profile to receive friend suggestions and move them to your `Plan to Watch` list in one click.
 
 ---
 
-##  Arquitectura y Metodología
+### Core Pillars & Features
 
-### Spec-Driven Development (SDD)
-Este proyecto sigue una metodología estricta de **desarrollo guiado por especificaciones**:
-1. **Nivel 1 — `requirements.md` (El QUÉ):** Modelo de dominio, reglas de negocio e historias de usuario con criterios de aceptación `Given / When / Then` (sin una sola línea de código).
-2. **Nivel 2 — `architect.md` (El CÓMO):** Diseño arquitectónico, contratos de API, base de datos y patrones de resiliencia.
-3. **Nivel 3 — Implementación:** Construcción verificada y guiada por las especificaciones.
+#### 1. Minimalist & Fast Tracker
+- Canonical watch statuses: `PLANNING`, `WATCHING`, `COMPLETED`, `ON_HOLD`, and `DROPPED`.
+- Instant episode progress updates (`+1`, `-1`, manual edit) with full support for open-ended airing anime and all 5 canonical formats (`TV`, `MOVIE`, `OVA`, `ONA`, `SPECIAL`).
+- Personal rating (1–10 scale) and configurable privacy for lists and personal notes (`PUBLIC`, `FRIENDS_ONLY`, `PRIVATE`).
 
- **Puedes consultar la especificación funcional completa aquí:**  
-**[Ver requirements.md](./specs/requirements.md)**
+#### 2. Rewatch System & Community Rewatchability Index
+- **Rewatch counter:** Tracks how many times you have rewatched your favorite series (`rewatchCount`).
+- **Community Rewatchability Index:** Percentage metric calculated via *Bayesian Shrinkage* ($C = 15$) measuring how likely a completed series is to be rewatched by the community.
 
-### Arquitectura Hexagonal & Enfoque API-First
-El núcleo del sistema en **Java** está completamente desacoplado de las interfaces de entrega:
-* **Core de Negocio:** Entidades puras, reglas de validación y casos de uso.
-* **Múltiples Clientes soportados por diseño:**
-  *  Cliente Nativo / Web (V1.0).
-  *  **Bot Oficial de Discord (V2.0):** Podrá ejecutar comandos (`/recomendar`, `/viendo`, `/novedades`) consumiendo exactamente los mismos puertos y lógica del sistema.
+#### 3. Social Circle & Recommendation Inbox
+- Consensual bilateral friendships with anti-spam quotas, 24h rejection cooldown, and silent user blocking.
+- Direct friend recommendations with a personal note (*"You have to watch this for the animation"*).
+- One-click acceptance directly into your personal list without duplicates.
 
----
+#### 4. Explainable Affinity Discovery Engine
+- Automatic suggestions weighted by your highest-rated genres (60%), animation studios (25%), and global catalog rating (15%).
+- **Natural-language explainability:** Every suggestion explains *why* it is recommended without cryptic numbers.
 
-##  Fuera de Alcance (Scope Boundaries)
-
-Para mantener la aplicación ágil, enfocada y mantenible:
-* **NO** es una plataforma de streaming (no aloja ni reproduce archivos de video).
-* **NO** es una red social abierta (sin foros públicos ni muros abiertos; las interacciones son *peer-to-peer* entre amigos).
-* **NO** es un portal de noticias redactadas manualmente (las novedades se generan automáticamente mediante APIs externas).
-* **NO** incluye gestión de Manga o Novelas Ligeras en su versión 1.0.
+#### 5. Smart News & Sequel Feed
+- Automatic alerts when new seasons, movies, OVAs, or spin-offs of franchises you follow are announced or start airing.
+- Global trending titles and current seasonal highlights (JST calendar).
 
 ---
 
-##  Hoja de Ruta (Roadmap)
+### Architecture & Methodology
+
+#### Spec-Driven Development (SDD)
+This project follows a strict **Spec-Driven Development** workflow:
+1. **Level 1 — Functional Spec (The WHAT):** [requirements.md](./specs/requirements.md) (`v1.0-final`, 43 business rules `RN-001..043`, `Given / When / Then` acceptance criteria).
+2. **Level 2 — Architecture & Contracts (The HOW):**
+   - [architect.md](./specs/architect.md) — Hexagonal architecture, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ 3NF, Caffeine, Resilience4j, OIDC), ports, and critical flows.
+   - [openapi.yaml](./specs/openapi.yaml) — OpenAPI 3.1 API-First contract (`/api/v1`) with RFC 9457 error handling.
+   - [ADR-001 to ADR-008](./specs/adr/) — Architectural Decision Records.
+   - [tasks.md](./specs/tasks.md) — Atomic TDD task breakdown for Core Backend implementation.
+3. **Level 3 — Implementation:** Verified TDD construction against `Given / When / Then`, `ArchUnit`, and JaCoCo coverage gates.
+
+#### Hexagonal Architecture & API-First
+The **Java** business core is completely decoupled from delivery mechanisms and external providers:
+- **Pure Domain Core:** Entities, policies, and invariants with zero framework dependencies.
+- **Multi-client by design:**
+  - Web UI (V1.0).
+  - **Official Discord Bot (V2.0):** Commands (`/recomendar`, `/viendo`, `/novedades`) consuming the exact same API and ports.
+
+---
+
+### Out of Scope (V1.0)
+- **NOT** a streaming platform (no video hosting or playback).
+- **NOT** an open social network (no public forums or walls; interactions are peer-to-peer between friends).
+- **NOT** a human-written news portal (updates are derived automatically from external catalog metadata).
+- **NOT** a Manga or Light Novel tracker in V1.0 (Anime only).
+
+---
+
+### Roadmap
 
 ```mermaid
 flowchart LR
-    A["Fase 1: Especificación (SDD)"] --> B["Fase 2: Arquitectura (architect.md)"]
-    B --> C["Fase 3: Core API (Java / Spring Boot)"]
-    C --> D["Fase 4: Tracker & Capa Social V1.0"]
-    D --> E["Fase 5: Bot de Discord V2.0"]
+    F0["Phase 0: Functional Spec (SDD I)"] --> F1["Phase 1: Architecture (SDD II)"]
+    F1 --> F2["Phase 2: Core Backend (Java / Spring Boot)"]
+    F2 --> F3["Phase 3: Tracker & Social V1.0"]
+    F3 --> F4["Phase 4: Discovery, News & Metrics"]
+    F4 --> F5["Phase 5: Ecosystem V2.0 (Discord Bot, MAL Import)"]
 ```
 
-* **[x] Fase 1 — Especificación Formal (SDD I):** Documento de visión y `requirements.md` completos.
-* **[ ] Fase 2 — Diseño de Arquitectura (SDD II):** Definición de base de datos, OpenAPI contracts y `architect.md`.
-* **[ ] Fase 3 — Implementación del Backend Core (Java):** Dominio, repositorios, casos de uso y tests automatizados.
-* **[ ] Fase 4 — Interfaz de Usuario V1.0:** Tracker, buzón social y feed de secuelas.
-* **[ ] Fase 5 — Ecosistema V2.0:** Bot de Discord integrado y sincronización comunitaria.
+- **[x] Phase 0 — Formal Specification (SDD I):** `requirements.md` v1.0-final with 43 business rules and zero TBDs.
+- **[x] Phase 1 — Architecture & Contracts (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1), `ADR-001..008`, and `tasks.md`.
+- **[ ] Phase 2 — Core Backend (Java 21 / Spring Boot):** Pure domain, PostgreSQL 3NF schema, AniList adapter with resilience, OIDC security, and automated tests.
+- **[ ] Phase 3 — Tracker & Social UI V1.0:** Minimalist web interface, recommendation inbox, and notifications.
+- **[ ] Phase 4 — Discovery & Community Metrics:** Affinity engine tuning, sequel feed, and Amane Community Top (Bayesian ranking).
+- **[ ] Phase 5 — Ecosystem V2.0:** Official Discord Bot and MAL XML/JSON list import/export.
 
 ---
 
-## 📄 Licencia
+<a id="español"></a>
+## Español
 
-Este proyecto está bajo la licencia [MIT](LICENSE).
+> **Un tracker de anime minimalista y centrado en el descubrimiento, recomendaciones entre amigos y seguimiento de novedades.**
+
+### Acerca de Amane
+
+**Amane** nace de la inspiración en herramientas ligeras y directas como *Trackma*, pero dando un paso adelante en una de las mayores necesidades de la comunidad: **el descubrimiento de contenido y el intercambio cercano de recomendaciones**.
+
+#### ¿Qué problema resuelve?
+- **Sobrecarga visual y cognitiva:** Las plataformas masivas tradicionales (MyAnimeList, AniList) están sobrecargadas de foros, muros públicos y elementos que entorpecen la tarea primordial: *actualizar rápido lo que estás viendo y saber qué ver a continuación*.
+- **Recomendaciones perdidas en el chat:** Cuando un amigo te recomienda un anime en WhatsApp o Discord, el mensaje suele quedar en el olvido. Amane introduce un buzón formal y accionable en tu perfil para recibir sugerencias de tus amigos y enviarlas a tu lista de pendientes con un solo clic.
+
+---
+
+### Pilares y Funcionalidades Principales
+
+#### 1. Tracker Minimalista y Ágil
+- Control de estados canónicos: `PLANNING`, `WATCHING`, `COMPLETED`, `ON_HOLD` y `DROPPED`.
+- Actualización rápida de progreso de episodios (`+1`, `-1`, edición manual), con soporte para animes en emisión abierta y los 5 formatos canónicos (`TV`, `MOVIE`, `OVA`, `ONA`, `SPECIAL`).
+- Puntuación personal (escala 1 a 10) y privacidad configurable para lista y notas personales (`PUBLIC`, `FRIENDS_ONLY`, `PRIVATE`).
+
+#### 2. Sistema de Rewatch e Índice de Revisitado (Rewatchability)
+- **Contador de revisualizaciones:** Registra cuántas veces volviste a ver tus animes favoritos (`vecesRevisto`).
+- **Índice de Revisitado Comunitario:** Métrica porcentual regularizada mediante *Bayesian Shrinkage* ($C = 15$) que mide qué tan atractiva es una obra para ser vista nuevamente por la comunidad.
+
+#### 3. Círculo Social y Buzón de Recomendaciones
+- Amistades bilaterales consentidas con cuotas anti-spam, enfriamiento de 24 h ante rechazos y bloqueo silencioso.
+- Envío de recomendaciones directas con nota personalizada explicativa (*"Tenés que ver esto por la animación"*).
+- Aceptación en un clic: la obra se sincroniza con tu lista sin duplicados.
+
+#### 4. Motor de Descubrimiento por Afinidad
+- Sugerencias automáticas ponderadas según tus mejores calificaciones por géneros (60%), estudios de animación (25%) y calidad global del catálogo (15%).
+- **Explicabilidad en lenguaje natural:** Cada sugerencia detalla en forma clara y conversacional el por qué se te recomienda.
+
+#### 5. Feed Inteligente de Novedades y Secuelas
+- Alertas automáticas cuando se anuncian o estrenan nuevas temporadas, películas, OVAs o spin-offs de las franquicias que seguís.
+- Tendencias globales y destacados de la temporada actual (calendario JST).
+
+---
+
+### Arquitectura y Metodología
+
+#### Spec-Driven Development (SDD)
+Este proyecto sigue una metodología estricta de **desarrollo guiado por especificaciones**:
+1. **Nivel 1 — Especificación Funcional (El QUÉ):** [requirements.md](./specs/requirements.md) (`v1.0-final`, 43 reglas de negocio `RN-001..043` y criterios de aceptación `Given / When / Then`).
+2. **Nivel 2 — Arquitectura y Contratos (El CÓMO):**
+   - [architect.md](./specs/architect.md) — Arquitectura hexagonal, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ en 3FN, Caffeine, Resilience4j, OIDC), puertos y flujos críticos.
+   - [openapi.yaml](./specs/openapi.yaml) — Contrato API-First OpenAPI 3.1 (`/api/v1`) con manejo de errores RFC 9457.
+   - [ADR-001 a ADR-008](./specs/adr/) — Architectural Decision Records.
+   - [tasks.md](./specs/tasks.md) — Desglose atómico TDD para implementar el Core Backend.
+3. **Nivel 3 — Implementación:** Construcción guiada por TDD y verificada contra `Given / When / Then`, `ArchUnit` y umbrales JaCoCo.
+
+#### Arquitectura Hexagonal & Enfoque API-First
+El núcleo del sistema en **Java** está completamente desacoplado de las interfaces de entrega y proveedores externos:
+- **Core de Negocio Puro:** Entidades, políticas e invariantes sin dependencias de framework.
+- **Múltiples Clientes soportados por diseño:**
+  - Cliente Web (V1.0).
+  - **Bot Oficial de Discord (V2.0):** Comandos (`/recomendar`, `/viendo`, `/novedades`) consumiendo exactamente la misma API y los mismos puertos.
+
+---
+
+### Fuera de Alcance (V1.0)
+- **NO** es una plataforma de streaming (no aloja ni reproduce archivos de video).
+- **NO** es una red social abierta (sin foros públicos ni muros abiertos; las interacciones son *peer-to-peer* entre amigos).
+- **NO** es un portal de noticias redactadas manualmente (las novedades se generan automáticamente mediante APIs externas).
+- **NO** incluye gestión de Manga o Novelas Ligeras en la V1.0 (solo Anime).
+
+---
+
+### Hoja de Ruta (Roadmap)
+
+```mermaid
+flowchart LR
+    F0["Fase 0: Especificación (SDD I)"] --> F1["Fase 1: Arquitectura (SDD II)"]
+    F1 --> F2["Fase 2: Core Backend (Java / Spring Boot)"]
+    F2 --> F3["Fase 3: Tracker y Capa Social V1.0"]
+    F3 --> F4["Fase 4: Descubrimiento y Métricas"]
+    F4 --> F5["Fase 5: Ecosistema V2.0 (Bot Discord, Import MAL)"]
+```
+
+- **[x] Fase 0 — Especificación Formal (SDD I):** `requirements.md` v1.0-final con 43 reglas de negocio y cero TBDs.
+- **[x] Fase 1 — Diseño de Arquitectura y Contratos (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1), `ADR-001..008` y `tasks.md`.
+- **[ ] Fase 2 — Implementación del Core Backend (Java 21 / Spring Boot):** Dominio puro, esquema PostgreSQL 3FN, adaptador AniList resiliente, seguridad OIDC y tests automatizados.
+- **[ ] Fase 3 — Interfaz de Usuario V1.0:** Tracker minimalista, buzón social y centro de notificaciones.
+- **[ ] Fase 4 — Descubrimiento y Métricas Comunitarias:** Motor de afinidad afinado, feed de secuelas y Top Comunitario de Amane (ponderación bayesiana).
+- **[ ] Fase 5 — Ecosistema V2.0:** Bot oficial de Discord e importación/exportación MAL (XML/JSON).
+
+---
+
+## License / Licencia
+
+MIT — [LICENSE](./LICENSE)
