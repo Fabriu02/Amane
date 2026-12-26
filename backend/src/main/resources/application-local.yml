@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/amane
+    username: ${DB_USERNAME:amane}
+    password: ${DB_PASSWORD:amane_dev_pass}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/amane}
+
+logging:
+  level:
+    com.amane: DEBUG

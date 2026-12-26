@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: amane-postgres
+    environment:
+      POSTGRES_DB: amane
+      POSTGRES_USER: ${DB_USERNAME:-amane}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-amane_dev_pass}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - amane_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U amane -d amane"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: amane-keycloak
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HTTP_PORT: 8180
+    ports:
+      - "8180:8180"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  amane_pgdata:
