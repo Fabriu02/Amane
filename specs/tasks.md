@@ -9,18 +9,18 @@
 
 ## Bloque 0 — Bootstrap del Proyecto, CI y Arquitectura Hexagonal
 
-- [ ] **T-001:** Inicializar proyecto Spring Boot 3.4+ (Java 21 LTS, Maven o Gradle) con estructura de paquetes `com.amane.{domain,application,infrastructure}` (`architect.md §3`).
-- [ ] **T-002:** Configurar `docker-compose.yml` local con PostgreSQL 16 + Keycloak (OIDC dev) y perfiles `local` / `test` (`architect.md §7`).
-- [ ] **T-003:** Configurar suite base de calidad: JUnit 5, AssertJ, Testcontainers (PostgreSQL 16), WireMock, JaCoCo (umbrales 90%/80%) y tests `ArchUnit` validando 0 dependencias de Spring/JPA en `com.amane.domain` (`ADR-008`).
-- [ ] **T-004:** Implementar `IdGeneratorPort` (`UuidV7GeneratorAdapter`) y `ClockPort` (`UtcClockAdapter` con soporte JST `Asia/Tokyo` para temporadas) (`ADR-002`, `ADR-004`).
+- [x] **T-001:** Inicializar proyecto Spring Boot 3.4+ (Java 21 LTS, Maven o Gradle) con estructura de paquetes `com.amane.{domain,application,infrastructure}` (`architect.md §3`).
+- [x] **T-002:** Configurar `docker-compose.yml` local con PostgreSQL 16 + Keycloak (OIDC dev) y perfiles `local` / `test` (`architect.md §7`).
+- [x] **T-003:** Configurar suite base de calidad: JUnit 5, AssertJ, Testcontainers (PostgreSQL 16), WireMock, JaCoCo (umbrales 90%/80%) y tests `ArchUnit` validando 0 dependencias de Spring/JPA en `com.amane.domain` (`ADR-008`).
+- [x] **T-004:** Implementar `IdGeneratorPort` (`UuidV7GeneratorAdapter`) y `ClockPort` (`UtcClockAdapter` con soporte JST `Asia/Tokyo` para temporadas) (`ADR-002`, `ADR-004`).
 
 ---
 
 ## Bloque 1 — Esquema PostgreSQL 3FN (Flyway) y Excepciones de Dominio
 
-- [ ] **T-005:** Crear migración Flyway `V001__initial_schema.sql` habilitando `pg_trgm` y las 15 tablas en 3FN estricta con todos sus constraints e índices parciales/simétricos (`ADR-005`).
-- [ ] **T-006:** Escribir test de integración con Testcontainers verificando aplicación limpia de Flyway, unicidad de `LOWER(username)`, `UNIQUE (provider, external_id)`, índice simétrico de `friendships` y `UNIQUE (recipient_id, anime_id) WHERE status='PENDING'`.
-- [ ] **T-007:** Implementar jerarquía de excepciones de dominio (`AmaneDomainException` y sus 5 familias) + `GlobalExceptionHandler` devolviendo RFC 9457 `ProblemDetail` (`ADR-006`).
+- [x] **T-005:** Crear migración Flyway `V001__initial_schema.sql` habilitando `pg_trgm` y las 15 tablas en 3FN estricta con todos sus constraints e índices parciales/simétricos (`ADR-005`).
+- [x] **T-006:** Escribir test de integración con Testcontainers verificando aplicación limpia de Flyway, unicidad de `LOWER(username)`, `UNIQUE (provider, external_id)`, índice simétrico de `friendships` y `UNIQUE (recipient_id, anime_id) WHERE status='PENDING'`.
+- [x] **T-007:** Implementar jerarquía de excepciones de dominio (`AmaneDomainException` y sus 5 familias) + `GlobalExceptionHandler` devolviendo RFC 9457 `ProblemDetail` (`ADR-006`).
 
 ---
 
