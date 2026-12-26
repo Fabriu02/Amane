@@ -23,6 +23,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 /**
  * Translates domain and validation exceptions into RFC 9457 Problem Details (ADR-006).
@@ -83,6 +84,23 @@ public class GlobalExceptionHandler {
                 request
         );
         problem.setProperty("fieldErrors", fieldErrors);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .contentType(PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ProblemDetail> handleMethodValidation(
+            HandlerMethodValidationException ex,
+            HttpServletRequest request
+    ) {
+        ProblemDetail problem = createProblem(
+                HttpStatus.BAD_REQUEST,
+                "Validation Failed",
+                "VALIDATION_ERROR",
+                "One or more request parameters are invalid.",
+                request
+        );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .contentType(PROBLEM_JSON)
                 .body(problem);

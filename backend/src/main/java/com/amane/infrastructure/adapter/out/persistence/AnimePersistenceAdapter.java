@@ -1,0 +1,458 @@
+package com.amane.infrastructure.adapter.out.persistence;
+
+import com.amane.domain.model.AiringStatus;
+import com.amane.domain.model.Anime;
+import com.amane.domain.model.AnimeFormat;
+import com.amane.domain.model.AnimeSeason;
+import com.amane.domain.model.AnimeTitle;
+import com.amane.domain.model.CatalogStatus;
+import com.amane.domain.model.ExternalAnimeData;
+import com.amane.domain.model.ExternalAnimeData.ExternalAnimeRelation;
+import com.amane.domain.model.ExternalIds;
+import com.amane.domain.model.RewatchMetric;
+import com.amane.domain.model.SeasonalSort;
+import com.amane.domain.model.TitleType;
+import com.amane.domain.port.out.AnimeRepositoryPort;
+import com.amane.domain.port.out.IdGeneratorPort;
+import com.amane.infrastructure.adapter.out.persistence.entity.AnimeExternalIdJpaEntity;
+import com.amane.infrastructure.adapter.out.persistence.entity.AnimeJpaEntity;
+import com.amane.infrastructure.adapter.out.persistence.entity.AnimeMetricsJpaEntity;
+import com.amane.infrastructure.adapter.out.persistence.repository.AnimeExternalIdJpaRepository;
+import com.amane.infrastructure.adapter.out.persistence.repository.AnimeJpaRepository;
+import com.amane.infrastructure.adapter.out.persistence.repository.AnimeMetricsJpaRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+
+/**
+ * PostgreSQL 3FN persistence adapter for Amane's L2 anime catalog (ADR-002, ADR-003, ADR-005).
+ */
+@Component
+public class AnimePersistenceAdapter implements AnimeRepositoryPort {
+
+    private static final String PROVIDER_ANILIST = "ANILIST";
+    private static final String PROVIDER_MAL = "MAL";
+    private static final int BAYESIAN_REGULARIZATION_C = 15;
+
+    private final AnimeJpaRepository animeJpaRepository;
+    private final AnimeExternalIdJpaRepository externalIdJpaRepository;
+    private final AnimeMetricsJpaRepository metricsJpaRepository;
+    private final IdGeneratorPort idGeneratorPort;
+    private final EntityManager entityManager;
+
+    public AnimePersistenceAdapter(
+            AnimeJpaRepository animeJpaRepository,
+            AnimeExternalIdJpaRepository externalIdJpaRepository,
+            AnimeMetricsJpaRepository metricsJpaRepository,
+            IdGeneratorPort idGeneratorPort,
+            EntityManager entityManager
+    ) {
+        this.animeJpaRepository = animeJpaRepository;
+        this.externalIdJpaRepository = externalIdJpaRepository;
+        this.metricsJpaRepository = metricsJpaRepository;
+        this.idGeneratorPort = idGeneratorPort;
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    public Optional<Anime> findById(UUID id) {
+        return animeJpaRepository.findById(id).map(entity -> hydrateAnime(entity, true));
+    }
+
+    @Override
+    public Optional<Anime> findByExternalId(String provider, String externalId) {
+        return externalIdJpaRepository.findByProviderAndExternalId(provider, externalId)
+                .flatMap(ext -> animeJpaRepository.findById(ext.getAnimeId()))
+                .map(entity -> hydrateAnime(entity, false));
+    }
+
+    @Override
+    public Anime upsertFromExternal(ExternalAnimeData data, Instant syncedAt) {
+        UUID animeId = resolveAnimeId(data.anilistId(), data.malId());
+        Short seasonYear = data.seasonYear() == null ? null : data.seasonYear().shortValue();
+
+        AnimeJpaEntity entity = new AnimeJpaEntity(
+                animeId,
+                truncate(data.canonicalTitle(), 255),
+                data.format(),
+                data.totalEpisodes(),
+                data.durationMinutes(),
+                data.airingStatus(),
+                data.season(),
+                seasonYear,
+                data.startDate(),
+                truncate(data.coverImageUrl(), 512),
+                data.globalScore(),
+                CatalogStatus.LINKED,
+                syncedAt
+        );
+        animeJpaRepository.save(entity);
+
+        upsertExternalId(animeId, PROVIDER_ANILIST, data.anilistId(), syncedAt);
+        if (data.malId() != null && !data.malId().isBlank()) {
+            upsertExternalId(animeId, PROVIDER_MAL, data.malId(), syncedAt);
+        }
+
+        upsertTitles(animeId, data.titles());
+        upsertGenres(animeId, data.genres());
+        upsertStudios(animeId, data.studios());
+        upsertRelations(animeId, data.relations(), syncedAt);
+
+        return hydrateAnime(entity, true);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public LocalSearchPage searchLocal(String query, AnimeFormat format, String genre, int page, int size) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        if (query != null && !query.isBlank()) {
+            where.append("""
+                     AND EXISTS (
+                        SELECT 1 FROM anime_titles t
+                        WHERE t.anime_id = a.id
+                          AND (t.title ILIKE :pattern OR similarity(t.title, :rawQuery) > 0.2)
+                    )
+                    """);
+        }
+        if (format != null) {
+            where.append(" AND a.format = :format ");
+        }
+        if (genre != null && !genre.isBlank()) {
+            where.append("""
+                     AND EXISTS (
+                        SELECT 1 FROM anime_genres ag
+                        JOIN genres g ON g.id = ag.genre_id
+                        WHERE ag.anime_id = a.id AND LOWER(g.name) = LOWER(:genre)
+                    )
+                    """);
+        }
+
+        Query countQuery = entityManager.createNativeQuery("SELECT COUNT(*) FROM animes a" + where);
+        Query dataQuery = entityManager.createNativeQuery(
+                "SELECT a.id FROM animes a" + where + " ORDER BY a.global_score DESC NULLS LAST, a.canonical_title ASC LIMIT :limit OFFSET :offset"
+        );
+
+        bindSearchParams(countQuery, query, format, genre);
+        bindSearchParams(dataQuery, query, format, genre);
+        dataQuery.setParameter("limit", size);
+        dataQuery.setParameter("offset", page * size);
+
+        long total = ((Number) countQuery.getSingleResult()).longValue();
+        List<UUID> ids = dataQuery.getResultList();
+        List<Anime> content = ids.stream()
+                .map(animeJpaRepository::findById)
+                .flatMap(Optional::stream)
+                .map(entity -> hydrateAnime(entity, false))
+                .toList();
+        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
+        return new LocalSearchPage(content, total, totalPages);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Anime> findLocalTrendingFallback(int limit) {
+        String sql = """
+                SELECT a.id
+                FROM animes a
+                LEFT JOIN anime_entries ae
+                    ON ae.anime_id = a.id AND ae.updated_at >= NOW() - INTERVAL '7 days'
+                GROUP BY a.id, a.global_score
+                ORDER BY COUNT(ae.id) DESC, a.global_score DESC NULLS LAST
+                LIMIT :limit
+                """;
+        List<UUID> ids = entityManager.createNativeQuery(sql)
+                .setParameter("limit", limit)
+                .getResultList();
+        return loadHydratedSummaries(ids);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Anime> findLocalSeasonalFallback(AnimeSeason season, int seasonYear, SeasonalSort sort, int limit) {
+        String orderBy = sort == SeasonalSort.SCORE
+                ? "ORDER BY a.global_score DESC NULLS LAST, a.canonical_title ASC"
+                : "ORDER BY COUNT(ae.id) DESC, a.global_score DESC NULLS LAST";
+        String sql = """
+                SELECT a.id
+                FROM animes a
+                LEFT JOIN anime_entries ae ON ae.anime_id = a.id
+                WHERE a.season = :season AND a.season_year = :seasonYear
+                GROUP BY a.id, a.global_score, a.canonical_title
+                """ + orderBy + " LIMIT :limit";
+        List<UUID> ids = entityManager.createNativeQuery(sql)
+                .setParameter("season", season.name())
+                .setParameter("seasonYear", seasonYear)
+                .setParameter("limit", limit)
+                .getResultList();
+        return loadHydratedSummaries(ids);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Anime> findTrackedStaleAnimes(AiringStatus status, Instant staleBefore, int limit) {
+        String sql = """
+                SELECT a.id
+                FROM animes a
+                WHERE a.catalog_status = 'LINKED'
+                  AND a.airing_status = :status
+                  AND a.last_synced_at <= :staleBefore
+                  AND EXISTS (SELECT 1 FROM anime_entries ae WHERE ae.anime_id = a.id)
+                ORDER BY a.last_synced_at ASC
+                LIMIT :limit
+                """;
+        List<UUID> ids = entityManager.createNativeQuery(sql)
+                .setParameter("status", status.name())
+                .setParameter("staleBefore", staleBefore)
+                .setParameter("limit", limit)
+                .getResultList();
+        return loadHydratedSummaries(ids);
+    }
+
+    private UUID resolveAnimeId(String anilistId, String malId) {
+        Optional<AnimeExternalIdJpaEntity> byAnilist =
+                externalIdJpaRepository.findByProviderAndExternalId(PROVIDER_ANILIST, anilistId);
+        if (byAnilist.isPresent()) {
+            return byAnilist.get().getAnimeId();
+        }
+        if (malId != null && !malId.isBlank()) {
+            Optional<AnimeExternalIdJpaEntity> byMal =
+                    externalIdJpaRepository.findByProviderAndExternalId(PROVIDER_MAL, malId);
+            if (byMal.isPresent()) {
+                return byMal.get().getAnimeId();
+            }
+        }
+        return idGeneratorPort.nextId();
+    }
+
+    private void upsertExternalId(UUID animeId, String provider, String externalId, Instant syncedAt) {
+        entityManager.createNativeQuery("""
+                INSERT INTO anime_external_ids (id, anime_id, provider, external_id, synced_at)
+                VALUES (:id, :animeId, :provider, :externalId, :syncedAt)
+                ON CONFLICT (provider, external_id)
+                DO UPDATE SET synced_at = EXCLUDED.synced_at
+                """)
+                .setParameter("id", idGeneratorPort.nextId())
+                .setParameter("animeId", animeId)
+                .setParameter("provider", provider)
+                .setParameter("externalId", externalId)
+                .setParameter("syncedAt", syncedAt)
+                .executeUpdate();
+    }
+
+    private void upsertTitles(UUID animeId, List<AnimeTitle> titles) {
+        for (AnimeTitle title : titles) {
+            entityManager.createNativeQuery("""
+                    INSERT INTO anime_titles (id, anime_id, title, title_type, language_code)
+                    VALUES (:id, :animeId, :title, :titleType, :lang)
+                    ON CONFLICT (anime_id, title_type, title) DO NOTHING
+                    """)
+                    .setParameter("id", idGeneratorPort.nextId())
+                    .setParameter("animeId", animeId)
+                    .setParameter("title", truncate(title.title(), 300))
+                    .setParameter("titleType", title.type().name())
+                    .setParameter("lang", title.languageCode())
+                    .executeUpdate();
+        }
+    }
+
+    private void upsertGenres(UUID animeId, List<String> genres) {
+        for (String genre : genres) {
+            String trimmed = truncate(genre, 64);
+            entityManager.createNativeQuery("""
+                    INSERT INTO genres (id, name) VALUES (:id, :name)
+                    ON CONFLICT (name) DO NOTHING
+                    """)
+                    .setParameter("id", idGeneratorPort.nextId())
+                    .setParameter("name", trimmed)
+                    .executeUpdate();
+            entityManager.createNativeQuery("""
+                    INSERT INTO anime_genres (anime_id, genre_id)
+                    SELECT :animeId, id FROM genres WHERE name = :name
+                    ON CONFLICT (anime_id, genre_id) DO NOTHING
+                    """)
+                    .setParameter("animeId", animeId)
+                    .setParameter("name", trimmed)
+                    .executeUpdate();
+        }
+    }
+
+    private void upsertStudios(UUID animeId, List<String> studios) {
+        for (String studio : studios) {
+            String trimmed = truncate(studio, 120);
+            entityManager.createNativeQuery("""
+                    INSERT INTO studios (id, name) VALUES (:id, :name)
+                    ON CONFLICT (name) DO NOTHING
+                    """)
+                    .setParameter("id", idGeneratorPort.nextId())
+                    .setParameter("name", trimmed)
+                    .executeUpdate();
+            entityManager.createNativeQuery("""
+                    INSERT INTO anime_studios (anime_id, studio_id)
+                    SELECT :animeId, id FROM studios WHERE name = :name
+                    ON CONFLICT (anime_id, studio_id) DO NOTHING
+                    """)
+                    .setParameter("animeId", animeId)
+                    .setParameter("name", trimmed)
+                    .executeUpdate();
+        }
+    }
+
+    private void upsertRelations(UUID sourceAnimeId, List<ExternalAnimeRelation> relations, Instant syncedAt) {
+        for (ExternalAnimeRelation rel : relations) {
+            UUID targetId = resolveAnimeId(rel.anilistId(), rel.malId());
+            if (targetId.equals(sourceAnimeId)) {
+                continue;
+            }
+            if (animeJpaRepository.findById(targetId).isEmpty()) {
+                AnimeJpaEntity stub = new AnimeJpaEntity(
+                        targetId,
+                        truncate(rel.canonicalTitle(), 255),
+                        rel.format(),
+                        null,
+                        null,
+                        rel.airingStatus(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        CatalogStatus.LINKED,
+                        syncedAt
+                );
+                animeJpaRepository.save(stub);
+                upsertExternalId(targetId, PROVIDER_ANILIST, rel.anilistId(), syncedAt);
+                if (rel.malId() != null && !rel.malId().isBlank()) {
+                    upsertExternalId(targetId, PROVIDER_MAL, rel.malId(), syncedAt);
+                }
+            }
+            entityManager.createNativeQuery("""
+                    INSERT INTO anime_relations (source_anime_id, target_anime_id, relation_type)
+                    VALUES (:sourceId, :targetId, :relType)
+                    ON CONFLICT (source_anime_id, target_anime_id, relation_type) DO NOTHING
+                    """)
+                    .setParameter("sourceId", sourceAnimeId)
+                    .setParameter("targetId", targetId)
+                    .setParameter("relType", rel.relationType().name())
+                    .executeUpdate();
+        }
+    }
+
+    private List<Anime> loadHydratedSummaries(List<UUID> ids) {
+        return ids.stream()
+                .map(animeJpaRepository::findById)
+                .flatMap(Optional::stream)
+                .map(entity -> hydrateAnime(entity, false))
+                .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Anime hydrateAnime(AnimeJpaEntity entity, boolean includeDetails) {
+        UUID animeId = entity.getId();
+        List<AnimeExternalIdJpaEntity> extList = externalIdJpaRepository.findByAnimeId(animeId);
+        String anilistId = null;
+        String malId = null;
+        for (AnimeExternalIdJpaEntity ext : extList) {
+            if (PROVIDER_ANILIST.equals(ext.getProvider())) {
+                anilistId = ext.getExternalId();
+            } else if (PROVIDER_MAL.equals(ext.getProvider())) {
+                malId = ext.getExternalId();
+            }
+        }
+
+        List<AnimeTitle> titles = List.of();
+        List<String> genres = List.of();
+        List<String> studios = List.of();
+        RewatchMetric rewatchMetric = RewatchMetric.empty();
+        List<Anime> sequels = List.of();
+
+        if (includeDetails) {
+            List<Object[]> titleRows = entityManager.createNativeQuery(
+                    "SELECT title, title_type, language_code FROM anime_titles WHERE anime_id = :animeId"
+            ).setParameter("animeId", animeId).getResultList();
+            titles = titleRows.stream()
+                    .map(r -> new AnimeTitle((String) r[0], TitleType.valueOf((String) r[1]), (String) r[2]))
+                    .toList();
+
+            genres = entityManager.createNativeQuery("""
+                    SELECT g.name FROM genres g
+                    JOIN anime_genres ag ON ag.genre_id = g.id
+                    WHERE ag.anime_id = :animeId
+                    ORDER BY g.name ASC
+                    """).setParameter("animeId", animeId).getResultList();
+
+            studios = entityManager.createNativeQuery("""
+                    SELECT s.name FROM studios s
+                    JOIN anime_studios ast ON ast.studio_id = s.id
+                    WHERE ast.anime_id = :animeId
+                    ORDER BY s.name ASC
+                    """).setParameter("animeId", animeId).getResultList();
+
+            rewatchMetric = metricsJpaRepository.findById(animeId)
+                    .map(this::toRewatchMetric)
+                    .orElseGet(RewatchMetric::empty);
+
+            List<UUID> sequelIds = entityManager.createNativeQuery("""
+                    SELECT target_anime_id FROM anime_relations
+                    WHERE source_anime_id = :animeId
+                      AND relation_type IN ('SEQUEL', 'SPIN_OFF', 'SIDE_STORY')
+                    """).setParameter("animeId", animeId).getResultList();
+            sequels = loadHydratedSummaries(sequelIds);
+        }
+
+        return new Anime(
+                animeId,
+                entity.getCanonicalTitle(),
+                entity.getFormat(),
+                entity.getTotalEpisodes(),
+                entity.getDurationMinutes(),
+                entity.getAiringStatus(),
+                entity.getSeason(),
+                entity.getSeasonYear() == null ? null : entity.getSeasonYear().intValue(),
+                entity.getStartDate(),
+                entity.getCoverImageUrl(),
+                entity.getGlobalScore(),
+                entity.getCatalogStatus(),
+                entity.getLastSyncedAt(),
+                new ExternalIds(anilistId, malId),
+                titles,
+                genres,
+                studios,
+                rewatchMetric,
+                sequels
+        );
+    }
+
+    private RewatchMetric toRewatchMetric(AnimeMetricsJpaEntity m) {
+        if (m.getCompletedCount() == 0) {
+            return RewatchMetric.empty();
+        }
+        String label = m.getCompletedCount() < BAYESIAN_REGULARIZATION_C
+                ? "IN_CALIBRATION"
+                : "REPRESENTATIVE_SAMPLE";
+        return new RewatchMetric(m.getRewatchIndex(), m.getCompletedCount(), label);
+    }
+
+    private void bindSearchParams(Query query, String rawQuery, AnimeFormat format, String genre) {
+        if (rawQuery != null && !rawQuery.isBlank()) {
+            query.setParameter("pattern", "%" + rawQuery.trim() + "%");
+            query.setParameter("rawQuery", rawQuery.trim());
+        }
+        if (format != null) {
+            query.setParameter("format", format.name());
+        }
+        if (genre != null && !genre.isBlank()) {
+            query.setParameter("genre", genre.trim());
+        }
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+}

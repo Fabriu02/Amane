@@ -39,3 +39,6 @@ amane:
   security:
     cors:
       allowed-origins: ${AMANE_CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+    oidc:
+      audience: ${AMANE_OIDC_AUDIENCE:}
+      require-email-verified: true

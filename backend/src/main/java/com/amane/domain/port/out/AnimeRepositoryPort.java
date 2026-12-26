@@ -1,0 +1,55 @@
+package com.amane.domain.port.out;
+
+import com.amane.domain.model.AiringStatus;
+import com.amane.domain.model.Anime;
+import com.amane.domain.model.AnimeFormat;
+import com.amane.domain.model.AnimeSeason;
+import com.amane.domain.model.ExternalAnimeData;
+import com.amane.domain.model.SeasonalSort;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Persistence port for Amane's L2 PostgreSQL anime catalog in strict 3FN (ADR-002, ADR-005).
+ */
+public interface AnimeRepositoryPort {
+
+    Optional<Anime> findById(UUID id);
+
+    Optional<Anime> findByExternalId(String provider, String externalId);
+
+    /**
+     * Resolves dual identity (ANILIST then MAL), assigns UUIDv7 on insert, and upserts metadata,
+     * titles, genres, studios, external IDs, and relations (ADR-002, ADR-005).
+     */
+    Anime upsertFromExternal(ExternalAnimeData externalData, Instant syncedAt);
+
+    /**
+     * Local fallback fuzzy search using PostgreSQL pg_trgm on anime_titles (ADR-003, ADR-005).
+     */
+    LocalSearchPage searchLocal(String query, AnimeFormat format, String genre, int page, int size);
+
+    /**
+     * Local fallback for trending feed ordered by recent Amane activity / global score (ADR-004).
+     */
+    List<Anime> findLocalTrendingFallback(int limit);
+
+    /**
+     * Local fallback for current JST season highlights (ADR-004).
+     */
+    List<Anime> findLocalSeasonalFallback(AnimeSeason season, int seasonYear, SeasonalSort sort, int limit);
+
+    /**
+     * Finds tracked LINKED animes with given airing status whose last_synced_at <= staleBefore (ADR-003).
+     */
+    List<Anime> findTrackedStaleAnimes(AiringStatus status, Instant staleBefore, int limit);
+
+    record LocalSearchPage(
+            List<Anime> content,
+            long totalElements,
+            int totalPages
+    ) {
+    }
+}
