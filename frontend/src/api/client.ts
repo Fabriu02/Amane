@@ -1,0 +1,288 @@
+import { ApiError, mockApi } from './mockApi';
+import type {
+  AnimeDetail,
+  AnimeEntryPage,
+  AnimeEntryResponse,
+  AnimeFormat,
+  AnimeSearchPage,
+  BlockedUserResponse,
+  CatalogFeedResponse,
+  CurrentUserProfile,
+  DiscoveryResponse,
+  FriendshipFilter,
+  FriendshipPage,
+  FriendshipResponse,
+  NotificationPage,
+  NotificationPreferences,
+  ProblemDetail,
+  ProgressMode,
+  RecommendationDirection,
+  RecommendationPage,
+  RecommendationResponse,
+  RecommendationStatus,
+  SeasonalFeedResponse,
+  SequelAlertPage,
+  UserDataExport,
+  Visibility,
+  WatchStatus,
+} from './types';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const MOCK_MODE_KEY = 'amane.mockMode';
+const ACCESS_TOKEN_KEY = 'amane.accessToken';
+
+export function isMockMode(): boolean {
+  const stored = localStorage.getItem(MOCK_MODE_KEY);
+  if (stored !== null) return stored === 'true';
+  return import.meta.env.VITE_MOCK_MODE === 'true';
+}
+
+export function setMockMode(enabled: boolean): void {
+  localStorage.setItem(MOCK_MODE_KEY, enabled ? 'true' : 'false');
+}
+
+export function getAccessToken(): string | null {
+  return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function setAccessToken(token: string | null): void {
+  if (token) sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+  else sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getAccessToken();
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  if (!res.ok) {
+    let problem: ProblemDetail | null = null;
+    try {
+      problem = (await res.json()) as ProblemDetail;
+    } catch {
+      // non-JSON error
+    }
+    const retryAfterHeader = res.headers.get('Retry-After');
+    const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+    throw new ApiError(
+      res.status,
+      problem?.errorCode || 'HTTP_ERROR',
+      problem?.detail || `Error HTTP ${res.status}`,
+      retryAfter,
+    );
+  }
+
+  return (await res.json()) as T;
+}
+
+export const api = {
+  getMe: () => (isMockMode() ? mockApi.getMe() : request<CurrentUserProfile>('/me')),
+
+  completeOnboarding: (username: string, emailPreferences?: NotificationPreferences) =>
+    isMockMode()
+      ? mockApi.completeOnboarding(username, emailPreferences)
+      : request<CurrentUserProfile>('/me/onboarding', {
+          method: 'POST',
+          body: JSON.stringify({ username, emailPreferences }),
+        }),
+
+  updateMe: (payload: { bio?: string | null; listVisibility?: Visibility; notesVisibility?: Visibility }) =>
+    isMockMode()
+      ? mockApi.updateMe(payload)
+      : request<CurrentUserProfile>('/me', { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  logout: () =>
+    isMockMode() ? Promise.resolve() : request<void>('/auth/logout', { method: 'POST' }),
+
+  requestDeletion: (confirmUsername: string) =>
+    isMockMode()
+      ? mockApi.requestDeletion(confirmUsername)
+      : request<{ accountStatus: 'PENDING_DELETION'; scheduledDeletionAt: string }>('/me/deletion-request', {
+          method: 'POST',
+          body: JSON.stringify({ confirmUsername }),
+        }),
+
+  reactivateAccount: () =>
+    isMockMode()
+      ? mockApi.reactivateAccount()
+      : request<CurrentUserProfile>('/me/reactivate', { method: 'POST' }),
+
+  exportUserData: () =>
+    isMockMode() ? mockApi.exportUserData() : request<UserDataExport>('/me/export'),
+
+  searchAnimes: (params: { q?: string; format?: AnimeFormat; genre?: string; page?: number; size?: number }) => {
+    if (isMockMode()) return mockApi.searchAnimes(params);
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.format) qs.set('format', params.format);
+    if (params.genre) qs.set('genre', params.genre);
+    if (params.page !== undefined) qs.set('page', String(params.page));
+    if (params.size !== undefined) qs.set('size', String(params.size));
+    return request<AnimeSearchPage>(`/animes?${qs.toString()}`);
+  },
+
+  getAnimeById: (animeId: string) =>
+    isMockMode() ? mockApi.getAnimeById(animeId) : request<AnimeDetail>(`/animes/${animeId}`),
+
+  getTrending: () =>
+    isMockMode() ? mockApi.getTrending() : request<CatalogFeedResponse>('/catalog/trending'),
+
+  getSeasonal: (sort: 'POPULARITY' | 'SCORE' = 'POPULARITY') =>
+    isMockMode() ? mockApi.getSeasonal(sort) : request<SeasonalFeedResponse>(`/catalog/seasonal?sort=${sort}`),
+
+  getMyList: (status?: WatchStatus) => {
+    if (isMockMode()) return mockApi.getMyList(status);
+    const qs = status ? `?status=${status}&size=50` : '?size=50';
+    return request<AnimeEntryPage>(`/me/list${qs}`);
+  },
+
+  addAnime: (animeId: string, status: WatchStatus, score: number | null = null, notes: string | null = null) =>
+    isMockMode()
+      ? mockApi.addAnime(animeId, status, score, notes)
+      : request<AnimeEntryResponse>('/me/list', {
+          method: 'POST',
+          body: JSON.stringify({ animeId, status, score, notes }),
+        }),
+
+  updateEntry: (animeId: string, payload: { status?: WatchStatus; score?: number | null; notes?: string | null }) =>
+    isMockMode()
+      ? mockApi.updateEntry(animeId, payload)
+      : request<AnimeEntryResponse>(`/me/list/${animeId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  updateProgress: (animeId: string, mode: ProgressMode, episodesWatched?: number) =>
+    isMockMode()
+      ? mockApi.updateProgress(animeId, mode, episodesWatched)
+      : request<AnimeEntryResponse>(`/me/list/${animeId}/progress`, {
+          method: 'PATCH',
+          body: JSON.stringify({ mode, episodesWatched }),
+        }),
+
+  startRewatch: (animeId: string) =>
+    isMockMode()
+      ? mockApi.startRewatch(animeId)
+      : request<AnimeEntryResponse>(`/me/list/${animeId}/rewatch`, { method: 'POST' }),
+
+  cancelRewatch: (animeId: string) =>
+    isMockMode()
+      ? mockApi.cancelRewatch(animeId)
+      : request<AnimeEntryResponse>(`/me/list/${animeId}/rewatch`, { method: 'DELETE' }),
+
+  deleteEntry: (animeId: string) =>
+    isMockMode()
+      ? mockApi.deleteEntry(animeId)
+      : request<void>(`/me/list/${animeId}`, { method: 'DELETE' }),
+
+  getUserList: (username: string, status?: WatchStatus) => {
+    const qs = status ? `?status=${status}&size=50` : '?size=50';
+    return isMockMode()
+      ? mockApi.getMyList(status)
+      : request<AnimeEntryPage>(`/users/${encodeURIComponent(username)}/list${qs}`);
+  },
+
+  getFriendships: (filter: FriendshipFilter) =>
+    isMockMode()
+      ? mockApi.getFriendships(filter)
+      : request<FriendshipPage>(`/friendships?status=${filter}&size=50`),
+
+  sendFriendRequest: (targetUsername: string) =>
+    isMockMode()
+      ? mockApi.sendFriendRequest(targetUsername)
+      : request<FriendshipResponse>('/friendships', {
+          method: 'POST',
+          body: JSON.stringify({ targetUsername }),
+        }),
+
+  acceptFriendship: (id: string) =>
+    isMockMode()
+      ? mockApi.acceptFriendship(id)
+      : request<FriendshipResponse>(`/friendships/${id}/accept`, { method: 'POST' }),
+
+  rejectFriendship: (id: string) =>
+    isMockMode()
+      ? mockApi.rejectFriendship(id)
+      : request<void>(`/friendships/${id}/reject`, { method: 'POST' }),
+
+  dissolveFriendship: (id: string) =>
+    isMockMode()
+      ? mockApi.dissolveFriendship(id)
+      : request<void>(`/friendships/${id}`, { method: 'DELETE' }),
+
+  listBlocks: () => (isMockMode() ? mockApi.listBlocks() : request<BlockedUserResponse[]>('/blocks')),
+
+  blockUser: (targetUsername: string) =>
+    isMockMode()
+      ? mockApi.blockUser(targetUsername)
+      : request<void>('/blocks', { method: 'POST', body: JSON.stringify({ targetUsername }) }),
+
+  unblockUser: (blockedUserId: string) =>
+    isMockMode()
+      ? mockApi.unblockUser(blockedUserId)
+      : request<void>(`/blocks/${blockedUserId}`, { method: 'DELETE' }),
+
+  getRecommendations: (direction: RecommendationDirection, status?: RecommendationStatus) => {
+    if (isMockMode()) return mockApi.getRecommendations(direction, status);
+    const qs = new URLSearchParams({ direction, size: '50' });
+    if (status) qs.set('status', status);
+    return request<RecommendationPage>(`/recommendations?${qs.toString()}`);
+  },
+
+  sendRecommendation: (recipientUsername: string, animeId: string, reason: string, confirmIfDropped = false) =>
+    isMockMode()
+      ? mockApi.sendRecommendation(recipientUsername, animeId, reason)
+      : request<RecommendationResponse>('/recommendations', {
+          method: 'POST',
+          body: JSON.stringify({ recipientUsername, animeId, reason, confirmIfDropped }),
+        }),
+
+  acceptRecommendation: (id: string, targetStatus: 'PLANNING' | 'WATCHING' = 'PLANNING') =>
+    isMockMode()
+      ? mockApi.acceptRecommendation(id, targetStatus)
+      : request<RecommendationResponse>(`/recommendations/${id}/accept`, {
+          method: 'POST',
+          body: JSON.stringify({ targetStatus }),
+        }),
+
+  dismissRecommendation: (id: string) =>
+    isMockMode()
+      ? mockApi.dismissRecommendation(id)
+      : request<void>(`/recommendations/${id}/dismiss`, { method: 'POST' }),
+
+  getDiscovery: (limit = 15) =>
+    isMockMode() ? mockApi.getDiscovery() : request<DiscoveryResponse>(`/me/discovery?limit=${limit}`),
+
+  getSequelAlerts: () =>
+    isMockMode() ? mockApi.getSequelAlerts() : request<SequelAlertPage>('/me/news/sequels?size=50'),
+
+  getNotifications: (unreadOnly = false) =>
+    isMockMode()
+      ? mockApi.getNotifications(unreadOnly)
+      : request<NotificationPage>(`/me/notifications?unreadOnly=${unreadOnly}&size=50`),
+
+  markNotificationRead: (id: string) =>
+    isMockMode()
+      ? mockApi.markNotificationRead(id)
+      : request<void>(`/me/notifications/${id}/read`, { method: 'PATCH' }),
+
+  getNotificationPreferences: () =>
+    isMockMode()
+      ? mockApi.getNotificationPreferences()
+      : request<NotificationPreferences>('/me/notification-preferences'),
+
+  updateNotificationPreferences: (prefs: NotificationPreferences) =>
+    isMockMode()
+      ? mockApi.updateNotificationPreferences(prefs)
+      : request<NotificationPreferences>('/me/notification-preferences', {
+          method: 'PUT',
+          body: JSON.stringify(prefs),
+        }),
+};
