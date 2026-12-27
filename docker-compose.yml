@@ -12,7 +12,7 @@ services:
     volumes:
       - amane_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U amane -d amane"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-amane} -d amane"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -20,16 +20,40 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.1
     container_name: amane-keycloak
-    command: start-dev
+    command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HTTP_PORT: 8180
+      KC_HEALTH_ENABLED: "true"
     ports:
       - "8180:8180"
+    volumes:
+      - ./infra/keycloak/amane-realm.json:/opt/keycloak/data/import/amane-realm.json:ro
     depends_on:
       postgres:
         condition: service_healthy
+
+  backend:
+    profiles: ["full"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: amane-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/amane
+      DB_USERNAME: ${DB_USERNAME:-amane}
+      DB_PASSWORD: ${DB_PASSWORD:-amane_dev_pass}
+      OIDC_ISSUER_URI: http://keycloak:8180/realms/amane
+      AMANE_CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
 
 volumes:
   amane_pgdata:
