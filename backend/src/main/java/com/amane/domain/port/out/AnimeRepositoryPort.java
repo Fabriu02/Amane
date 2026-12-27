@@ -46,6 +46,11 @@ public interface AnimeRepositoryPort {
      */
     List<Anime> findTrackedStaleAnimes(AiringStatus status, Instant staleBefore, int limit);
 
+    /**
+     * Queries Top Comunitario de Amane ordered by Bayesian amane_score DESC (ADR-004, ADR-009).
+     */
+    List<Anime> findCommunityTop(AnimeFormat format, int limit);
+
     record LocalSearchPage(
             List<Anime> content,
             long totalElements,

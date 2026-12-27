@@ -71,6 +71,7 @@ public class SecurityConfig {
                                 "/api/v1/animes/*",
                                 "/api/v1/catalog/trending",
                                 "/api/v1/catalog/seasonal",
+                                "/api/v1/catalog/top",
                                 "/actuator/health",
                                 "/actuator/info"
                         ).permitAll()

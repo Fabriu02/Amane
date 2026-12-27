@@ -1,15 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Plus, RefreshCw, Send, Star } from 'lucide-react';
+import { ArrowLeft, Award, Check, Plus, RefreshCw, Send, Star } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { WatchStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { AnimeCard } from '../components/AnimeCard';
+import { useI18n } from '../i18n/I18nContext';
 
 export function AnimeDetailPage() {
   const { animeId = '' } = useParams();
   const { user } = useAuth();
+  const { formatTitle, t } = useI18n();
   const queryClient = useQueryClient();
 
   const [selectedStatus, setSelectedStatus] = useState<WatchStatus>('PLANNING');
@@ -92,10 +94,27 @@ export function AnimeDetailPage() {
                 {anime.totalEpisodes ? `${anime.totalEpisodes} episodios` : 'Emisión abierta (episodios por confirmar)'}
               </span>
             </div>
-            <h1 className="mt-2 font-display text-3xl font-bold text-white">{anime.canonicalTitle}</h1>
+            <h1 className="mt-2 font-display text-3xl font-bold text-white">{formatTitle(anime)}</h1>
           </div>
 
           <div className="flex flex-wrap gap-3">
+            {anime.amaneMetric?.amaneScore != null && (
+              <div className="flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5">
+                <Award className="h-5 w-5 text-indigo-300" />
+                <div>
+                  <p className="text-xs text-indigo-200">{t.amaneScoreLabel}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-base font-bold text-white">{anime.amaneMetric.amaneScore.toFixed(2)} / 10</p>
+                    <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[10px] font-medium text-indigo-200">
+                      {anime.amaneMetric.confidenceLabel === 'REPRESENTATIVE_SAMPLE'
+                        ? t.representative
+                        : t.calibrating}{' '}
+                      ({anime.amaneMetric.voteCount})
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
             {anime.globalScore !== null && (
               <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-2.5">
                 <Star className="h-5 w-5 fill-amber-400 text-amber-400" />

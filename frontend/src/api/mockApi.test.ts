@@ -34,4 +34,13 @@ describe('Amane Interactive Mockup API', () => {
     expect(exported.list.length).toBeGreaterThan(0);
     expect(exported.list[0].externalIds.anilistId).toBeTruthy();
   });
+
+  it('serves Phase 4 Bayesian Community Top and bilingual ES/EN discovery explanations (ADR-009)', async () => {
+    const top = await mockApi.getCommunityTop();
+    expect(top.items.length).toBeGreaterThan(0);
+    expect(top.items[0].amaneScore).toBeGreaterThanOrEqual(top.items[1].amaneScore ?? 0);
+
+    const enDiscovery = await mockApi.getDiscovery('en');
+    expect(enDiscovery.items[0].explanation).toMatch(/Suggested/i);
+  });
 });

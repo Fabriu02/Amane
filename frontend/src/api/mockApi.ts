@@ -10,6 +10,7 @@ import type {
   AnimeSearchPage,
   BlockedUserResponse,
   CatalogFeedResponse,
+  CommunityTopResponse,
   CurrentUserProfile,
   DiscoveryResponse,
   FriendshipFilter,
@@ -49,6 +50,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
   {
     id: '01940000-0000-7000-8000-000000000001',
     canonicalTitle: 'Sousou no Frieren',
+    englishTitle: "Frieren: Beyond Journey's End",
     format: 'TV',
     totalEpisodes: 28,
     durationMinutes: 24,
@@ -58,10 +60,13 @@ const MOCK_ANIMES: AnimeDetail[] = [
     startDate: '2023-09-29',
     coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-gHSraOSa0nBG.jpg',
     globalScore: 9.1,
+    amaneScore: 9.35,
+    amaneScoreCount: 38,
     genres: ['Adventure', 'Drama', 'Fantasy'],
     studios: ['Madhouse'],
     externalIds: { anilistId: '154587', malId: '52991' },
     rewatchMetric: { rewatchIndex: 28.4, completedCount: 42, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
+    amaneMetric: { amaneScore: 9.35, voteCount: 38, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
     sequels: [
       {
         id: '01940000-0000-7000-8000-000000000008',
@@ -80,6 +85,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
   {
     id: '01940000-0000-7000-8000-000000000002',
     canonicalTitle: 'Steins;Gate',
+    englishTitle: 'Steins;Gate',
     format: 'TV',
     totalEpisodes: 24,
     durationMinutes: 24,
@@ -89,10 +95,13 @@ const MOCK_ANIMES: AnimeDetail[] = [
     startDate: '2011-04-06',
     coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkCdT.jpg',
     globalScore: 9.0,
+    amaneScore: 9.2,
+    amaneScoreCount: 29,
     genres: ['Sci-Fi', 'Thriller', 'Drama'],
     studios: ['White Fox'],
     externalIds: { anilistId: '9253', malId: '9253' },
     rewatchMetric: { rewatchIndex: 41.2, completedCount: 31, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
+    amaneMetric: { amaneScore: 9.2, voteCount: 29, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
     sequels: [],
   },
   {
@@ -116,6 +125,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
   {
     id: '01940000-0000-7000-8000-000000000004',
     canonicalTitle: 'Kimetsu no Yaiba: Mugen Ressha-hen',
+    englishTitle: 'Demon Slayer: Mugen Train',
     format: 'MOVIE',
     totalEpisodes: 1,
     durationMinutes: 117,
@@ -125,10 +135,13 @@ const MOCK_ANIMES: AnimeDetail[] = [
     startDate: '2020-10-16',
     coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx112151-1t4f0j92S4oY.jpg',
     globalScore: 8.5,
+    amaneScore: 8.45,
+    amaneScoreCount: 7,
     genres: ['Action', 'Fantasy', 'Drama'],
     studios: ['ufotable'],
     externalIds: { anilistId: '112151', malId: '40456' },
     rewatchMetric: { rewatchIndex: 19.6, completedCount: 11, confidenceLabel: 'IN_CALIBRATION' },
+    amaneMetric: { amaneScore: 8.45, voteCount: 7, confidenceLabel: 'IN_CALIBRATION' },
     sequels: [],
   },
   {
@@ -475,6 +488,13 @@ export const mockApi = {
     };
   },
 
+  async getCommunityTop(format?: AnimeFormat): Promise<CommunityTopResponse> {
+    const ranked = MOCK_ANIMES.filter((a) => a.amaneScore != null && (!format || a.format === format)).sort(
+      (a, b) => (b.amaneScore ?? 0) - (a.amaneScore ?? 0),
+    );
+    return { items: ranked };
+  },
+
   async getMyList(status?: WatchStatus): Promise<AnimeEntryPage> {
     const filtered = status ? mockEntries.filter((e) => e.status === status) : [...mockEntries];
     return { content: filtered, page: 0, size: 50, totalElements: filtered.length, totalPages: 1 };
@@ -714,7 +734,7 @@ export const mockApi = {
     if (idx >= 0) mockRecommendations[idx] = { ...mockRecommendations[idx], status: 'DISMISSED' };
   },
 
-  async getDiscovery(): Promise<DiscoveryResponse> {
+  async getDiscovery(lang: 'es' | 'en' = 'es'): Promise<DiscoveryResponse> {
     const trackedIds = new Set(mockEntries.map((e) => e.anime.id));
     const ratedPositive = mockEntries.filter((e) => (e.score ?? 0) >= 7).length;
     if (ratedPositive < 3) {
@@ -724,7 +744,10 @@ export const mockApi = {
           .slice(0, 4)
           .map((anime) => ({
             anime,
-            explanation: 'Tendencia destacada de la temporada para ayudarte a calibrar tus preferencias',
+            explanation:
+              lang === 'en'
+                ? 'Featured seasonal trend to help calibrate your personal preferences'
+                : 'Tendencia destacada de la temporada para ayudarte a calibrar tus preferencias',
           })),
       };
     }
@@ -734,8 +757,12 @@ export const mockApi = {
       items: candidates.map((anime) => ({
         anime,
         explanation: anime.genres.includes('Sci-Fi')
-          ? 'Sugerido por tus altas valoraciones en Sci-Fi y Drama'
-          : `Sugerido por tu preferencia hacia el estudio ${anime.studios[0] ?? 'destacado'}`,
+          ? lang === 'en'
+            ? 'Suggested based on your high ratings in Sci-Fi and Drama'
+            : 'Sugerido por tus altas valoraciones en Sci-Fi y Drama'
+          : lang === 'en'
+            ? `Suggested because of your affinity for studio ${anime.studios[0] ?? 'featured'}`
+            : `Sugerido por tu preferencia hacia el estudio ${anime.studios[0] ?? 'destacado'}`,
       })),
     };
   },

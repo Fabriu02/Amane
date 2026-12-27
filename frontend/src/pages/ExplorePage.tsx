@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Flame, Search, Sparkles } from 'lucide-react';
+import { AlertCircle, Award, Flame, Search, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { AnimeFormat } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { AnimeCard } from '../components/AnimeCard';
+import { useI18n } from '../i18n/I18nContext';
 
 const FORMATS: Array<{ value: '' | AnimeFormat; label: string }> = [
   { value: '', label: 'Todos' },
@@ -17,6 +18,7 @@ const FORMATS: Array<{ value: '' | AnimeFormat; label: string }> = [
 
 export function ExplorePage() {
   const { user, enableMockDemo } = useAuth();
+  const { t } = useI18n();
   const [rawQuery, setRawQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [format, setFormat] = useState<'' | AnimeFormat>('');
@@ -52,6 +54,11 @@ export function ExplorePage() {
     queryFn: () => api.getSeasonal(seasonalSort),
   });
 
+  const { data: communityTop } = useQuery({
+    queryKey: ['catalog-community-top'],
+    queryFn: () => api.getCommunityTop(),
+  });
+
   const catalogDegraded =
     searchData?.catalogDegraded || trending?.catalogDegraded || seasonal?.catalogDegraded || false;
 
@@ -82,7 +89,7 @@ export function ExplorePage() {
             type="text"
             value={rawQuery}
             onChange={(e) => setRawQuery(e.target.value)}
-            placeholder="Buscar anime por título, género o estudio (mín. 3 caracteres)..."
+            placeholder={t.searchPlaceholder}
             className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-500 focus:border-indigo-500 focus:outline-none"
           />
         </div>
@@ -144,10 +151,24 @@ export function ExplorePage() {
         </section>
       ) : (
         <>
+          {communityTop && communityTop.items.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Award className="h-5 w-5 text-amber-400" />
+                <h2 className="font-display text-lg font-semibold text-white">{t.communityTopTitle}</h2>
+              </div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {communityTop.items.map((anime) => (
+                  <AnimeCard key={anime.id} anime={anime} />
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="space-y-4">
             <div className="flex items-center gap-2">
               <Flame className="h-5 w-5 text-orange-400" />
-              <h2 className="font-display text-lg font-semibold text-white">Tendencias Globales</h2>
+              <h2 className="font-display text-lg font-semibold text-white">{t.trendingTitle}</h2>
             </div>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
               {trending?.items.map((anime) => (

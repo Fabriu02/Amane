@@ -6,24 +6,29 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Persistence port for aggregating and storing Bayesian rewatch metrics in anime_metrics (RN-012, ADR-005).
+ * Persistence port for aggregating and storing Bayesian rewatch and community score metrics
+ * in anime_metrics (RN-012, ADR-004, ADR-005, ADR-009).
  */
 public interface BayesianMetricsPort {
 
-    List<AnimeRewatchAggregate> findAllRewatchAggregates();
+    List<AnimeCommunityAggregate> findAllCommunityAggregates();
 
-    void upsertRewatchMetric(
+    void upsertCommunityMetrics(
             UUID animeId,
             int completedCount,
             int rewatchedCount,
             BigDecimal rewatchIndex,
+            BigDecimal amaneScore,
+            int amaneScoreCount,
             Instant calculatedAt
     );
 
-    record AnimeRewatchAggregate(
+    record AnimeCommunityAggregate(
             UUID animeId,
             int completedCount,
-            int rewatchedCount
+            int rewatchedCount,
+            int scoreVoteCount,
+            long scoreSum
     ) {
     }
 }

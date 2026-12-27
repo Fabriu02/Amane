@@ -1,6 +1,7 @@
 package com.amane.infrastructure.adapter.out.persistence;
 
 import com.amane.domain.model.AiringStatus;
+import com.amane.domain.model.AmaneScoreMetric;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.AnimeSeason;
@@ -37,6 +38,7 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
     private static final String PROVIDER_ANILIST = "ANILIST";
     private static final String PROVIDER_MAL = "MAL";
     private static final int BAYESIAN_REGULARIZATION_C = 15;
+    private static final int SCORE_REGULARIZATION_C = 10;
 
     private final AnimeJpaRepository animeJpaRepository;
     private final AnimeExternalIdJpaRepository externalIdJpaRepository;
@@ -212,6 +214,27 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
         return loadHydratedSummaries(ids);
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Anime> findCommunityTop(AnimeFormat format, int limit) {
+        String formatClause = format == null ? "" : " AND a.format = :format ";
+        String sql = """
+                SELECT a.id
+                FROM animes a
+                JOIN anime_metrics am ON am.anime_id = a.id
+                WHERE am.amane_score IS NOT NULL
+                """ + formatClause + """
+                ORDER BY am.amane_score DESC, am.amane_score_count DESC, a.canonical_title ASC
+                LIMIT :limit
+                """;
+        Query q = entityManager.createNativeQuery(sql).setParameter("limit", limit);
+        if (format != null) {
+            q.setParameter("format", format.name());
+        }
+        List<UUID> ids = q.getResultList();
+        return loadHydratedSummaries(ids);
+    }
+
     private UUID resolveAnimeId(String anilistId, String malId) {
         Optional<AnimeExternalIdJpaEntity> byAnilist =
                 externalIdJpaRepository.findByProviderAndExternalId(PROVIDER_ANILIST, anilistId);
@@ -366,17 +389,23 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
         List<AnimeTitle> titles = List.of();
         List<String> genres = List.of();
         List<String> studios = List.of();
-        RewatchMetric rewatchMetric = RewatchMetric.empty();
+        Optional<AnimeMetricsJpaEntity> metricsOpt = metricsJpaRepository.findById(animeId);
+        RewatchMetric rewatchMetric = metricsOpt.map(this::toRewatchMetric).orElseGet(RewatchMetric::empty);
+        AmaneScoreMetric amaneMetric = metricsOpt.map(this::toAmaneScoreMetric).orElseGet(AmaneScoreMetric::empty);
         List<Anime> sequels = List.of();
 
-        if (includeDetails) {
-            List<Object[]> titleRows = entityManager.createNativeQuery(
-                    "SELECT title, title_type, language_code FROM anime_titles WHERE anime_id = :animeId"
-            ).setParameter("animeId", animeId).getResultList();
+        List<?> titleRows = entityManager.createNativeQuery(
+                "SELECT title, title_type, language_code FROM anime_titles WHERE anime_id = :animeId"
+        ).setParameter("animeId", animeId).getResultList();
+        if (titleRows != null && !titleRows.isEmpty()) {
             titles = titleRows.stream()
+                    .filter(Object[].class::isInstance)
+                    .map(Object[].class::cast)
                     .map(r -> new AnimeTitle((String) r[0], TitleType.valueOf((String) r[1]), (String) r[2]))
                     .toList();
+        }
 
+        if (includeDetails) {
             genres = entityManager.createNativeQuery("""
                     SELECT g.name FROM genres g
                     JOIN anime_genres ag ON ag.genre_id = g.id
@@ -390,10 +419,6 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                     WHERE ast.anime_id = :animeId
                     ORDER BY s.name ASC
                     """).setParameter("animeId", animeId).getResultList();
-
-            rewatchMetric = metricsJpaRepository.findById(animeId)
-                    .map(this::toRewatchMetric)
-                    .orElseGet(RewatchMetric::empty);
 
             List<UUID> sequelIds = entityManager.createNativeQuery("""
                     SELECT target_anime_id FROM anime_relations
@@ -422,8 +447,19 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                 genres,
                 studios,
                 rewatchMetric,
-                sequels
+                sequels,
+                amaneMetric
         );
+    }
+
+    private AmaneScoreMetric toAmaneScoreMetric(AnimeMetricsJpaEntity m) {
+        if (m.getAmaneScoreCount() == 0 || m.getAmaneScore() == null) {
+            return AmaneScoreMetric.empty();
+        }
+        String label = m.getAmaneScoreCount() < SCORE_REGULARIZATION_C
+                ? "IN_CALIBRATION"
+                : "REPRESENTATIVE_SAMPLE";
+        return new AmaneScoreMetric(m.getAmaneScore(), m.getAmaneScoreCount(), label);
     }
 
     private RewatchMetric toRewatchMetric(AnimeMetricsJpaEntity m) {

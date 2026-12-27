@@ -2,6 +2,7 @@ package com.amane.application.service;
 
 import com.amane.domain.exception.ResourceNotFoundException;
 import com.amane.domain.model.Anime;
+import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.ExternalAnimeData;
 import com.amane.domain.model.SeasonPeriod;
 import com.amane.domain.model.SeasonalSort;
@@ -173,5 +174,15 @@ public class CatalogService implements
             );
             return new SeasonalFeedResult(currentSeason.season(), currentSeason.year(), fallback, true);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(
+            value = "trendingSeasonCache",
+            key = "'TOP_AMANE:' + (#format ?: 'ALL') + ':' + #limit"
+    )
+    public List<Anime> getCommunityTop(AnimeFormat format, int limit) {
+        return animeRepositoryPort.findCommunityTop(format, limit);
     }
 }

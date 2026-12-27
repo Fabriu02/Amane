@@ -11,6 +11,7 @@ import com.amane.domain.model.AiringStatus;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.CatalogStatus;
+import com.amane.domain.model.ExplanationLanguage;
 import com.amane.domain.model.NotificationType;
 import com.amane.domain.model.RelationType;
 import com.amane.domain.policy.AffinityScoringEngine.RatedAnime;
@@ -20,6 +21,7 @@ import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.DiscoveryAndSequelQueryPort;
 import com.amane.domain.port.out.DiscoveryAndSequelQueryPort.SequelRelationRow;
 import com.amane.domain.port.out.DiscoveryAndSequelQueryPort.SequelRelationsPage;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +39,7 @@ class DiscoveryServiceTest {
     private AnimeRepositoryPort animeRepositoryPort;
     private GetTrendingAndSeasonalUseCase trendingUseCase;
     private NotificationService notificationService;
+    private SimpleMeterRegistry meterRegistry;
     private DiscoveryService service;
 
     @BeforeEach
@@ -45,11 +48,18 @@ class DiscoveryServiceTest {
         animeRepositoryPort = mock(AnimeRepositoryPort.class);
         trendingUseCase = mock(GetTrendingAndSeasonalUseCase.class);
         notificationService = mock(NotificationService.class);
-        service = new DiscoveryService(queryPort, animeRepositoryPort, trendingUseCase, notificationService);
+        meterRegistry = new SimpleMeterRegistry();
+        service = new DiscoveryService(
+                queryPort,
+                animeRepositoryPort,
+                trendingUseCase,
+                notificationService,
+                meterRegistry
+        );
     }
 
     @Test
-    void returnsColdStartTrendingExcludingTrackedAnimesWhenFewerThanThreeRated() {
+    void returnsColdStartTrendingInEnglishAndRecordsMicrometerMetrics() {
         UUID userId = UUID.randomUUID();
         Anime tracked = anime("Tracked", AnimeFormat.TV, List.of("Action"), List.of("MAPPA"));
         Anime trending = anime("Dandadan", AnimeFormat.TV, List.of("Action"), List.of("Science SARU"));
@@ -58,10 +68,18 @@ class DiscoveryServiceTest {
         when(queryPort.findRatedAnimesByUserId(userId)).thenReturn(List.of(new RatedAnime(tracked, 9)));
         when(trendingUseCase.getTrending()).thenReturn(new CatalogFeedResult(List.of(tracked, trending), false));
 
-        var result = service.getDiscovery(userId, 15);
+        var result = service.getDiscovery(userId, 15, ExplanationLanguage.EN);
         assertThat(result.coldStart()).isTrue();
         assertThat(result.items()).hasSize(1);
-        assertThat(result.items().getFirst().anime().canonicalTitle()).isEqualTo("Dandadan");
+        assertThat(result.items().getFirst().explanation()).contains("Featured seasonal trend");
+
+        assertThat(meterRegistry.get("amane.discovery.requests")
+                .tag("cold_start", "true")
+                .tag("lang", "en")
+                .counter().count()).isEqualTo(1.0);
+        assertThat(meterRegistry.get("amane.discovery.latency")
+                .tag("cold_start", "true")
+                .timer().count()).isEqualTo(1L);
     }
 
     @Test
@@ -99,7 +117,7 @@ class DiscoveryServiceTest {
 
         var feed = service.getSequelAlerts(userId, 0, 20);
         assertThat(feed.content()).hasSize(1);
-        assertThat(feed.content().getFirst().sequelAnime().format()).isEqualTo(AnimeFormat.MOVIE); // RN-043
+        assertThat(feed.content().getFirst().sequelAnime().format()).isEqualTo(AnimeFormat.MOVIE);
 
         service.notifySequelAiring(userId, followed, movieSequel);
         verify(notificationService).notifyUser(

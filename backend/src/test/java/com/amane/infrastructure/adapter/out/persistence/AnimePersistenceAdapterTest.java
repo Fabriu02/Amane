@@ -121,5 +121,6 @@ class AnimePersistenceAdapterTest {
         assertThat(adapter.findLocalTrendingFallback(20)).hasSize(1);
         assertThat(adapter.findLocalSeasonalFallback(AnimeSeason.SPRING, 2011, SeasonalSort.SCORE, 20)).hasSize(1);
         assertThat(adapter.findTrackedStaleAnimes(AiringStatus.AIRING, NOW, 10)).hasSize(1);
+        assertThat(adapter.findCommunityTop(AnimeFormat.TV, 20)).hasSize(1);
     }
 }

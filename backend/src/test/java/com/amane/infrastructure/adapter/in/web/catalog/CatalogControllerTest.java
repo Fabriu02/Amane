@@ -112,6 +112,11 @@ class CatalogControllerTest {
                 .andExpect(jsonPath("$.season").value("FALL"))
                 .andExpect(jsonPath("$.seasonYear").value(2026))
                 .andExpect(jsonPath("$.catalogDegraded").value(true));
+
+        when(getTrendingAndSeasonalUseCase.getCommunityTop(AnimeFormat.TV, 20)).thenReturn(List.of(frieren));
+        mockMvc.perform(get("/api/v1/catalog/top").param("format", "TV"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].canonicalTitle").value("Sousou no Frieren"));
     }
 
     @Test

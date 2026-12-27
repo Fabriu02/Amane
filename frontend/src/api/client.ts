@@ -1,3 +1,4 @@
+import { getCurrentUiLang } from '../i18n/I18nContext';
 import { ApiError, mockApi } from './mockApi';
 import type {
   AnimeDetail,
@@ -7,6 +8,7 @@ import type {
   AnimeSearchPage,
   BlockedUserResponse,
   CatalogFeedResponse,
+  CommunityTopResponse,
   CurrentUserProfile,
   DiscoveryResponse,
   FriendshipFilter,
@@ -55,6 +57,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+  if (!headers.has('Accept-Language')) {
+    headers.set('Accept-Language', getCurrentUiLang());
   }
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -139,6 +144,13 @@ export const api = {
 
   getSeasonal: (sort: 'POPULARITY' | 'SCORE' = 'POPULARITY') =>
     isMockMode() ? mockApi.getSeasonal(sort) : request<SeasonalFeedResponse>(`/catalog/seasonal?sort=${sort}`),
+
+  getCommunityTop: (format?: AnimeFormat, limit = 20) => {
+    if (isMockMode()) return mockApi.getCommunityTop(format);
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (format) qs.set('format', format);
+    return request<CommunityTopResponse>(`/catalog/top?${qs.toString()}`);
+  },
 
   getMyList: (status?: WatchStatus) => {
     if (isMockMode()) return mockApi.getMyList(status);
@@ -258,7 +270,9 @@ export const api = {
       : request<void>(`/recommendations/${id}/dismiss`, { method: 'POST' }),
 
   getDiscovery: (limit = 15) =>
-    isMockMode() ? mockApi.getDiscovery() : request<DiscoveryResponse>(`/me/discovery?limit=${limit}`),
+    isMockMode()
+      ? mockApi.getDiscovery(getCurrentUiLang())
+      : request<DiscoveryResponse>(`/me/discovery?limit=${limit}`),
 
   getSequelAlerts: () =>
     isMockMode() ? mockApi.getSequelAlerts() : request<SequelAlertPage>('/me/news/sequels?size=50'),

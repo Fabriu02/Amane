@@ -11,6 +11,7 @@ import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.CatalogStatus;
 import com.amane.domain.model.RelationType;
+import com.amane.domain.model.SequelAlertStage;
 import com.amane.domain.port.out.AnimeRepositoryPort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -25,7 +26,7 @@ class DiscoveryAndSequelPersistenceAdapterTest {
     private static final Instant NOW = Instant.parse("2026-12-26T22:00:00Z");
 
     @Test
-    void executesTrackedRatedCandidateAndSequelQueries() {
+    void executesTrackedRatedCandidateSequelAndDeliveryQueries() {
         EntityManager em = mock(EntityManager.class);
         AnimeRepositoryPort animeRepo = mock(AnimeRepositoryPort.class);
         Query query = mock(Query.class);
@@ -56,5 +57,13 @@ class DiscoveryAndSequelPersistenceAdapterTest {
         var page = adapter.findSequelRelationsForUser(userId, 0, 20);
         assertThat(page.totalElements()).isEqualTo(1L);
         assertThat(page.content().getFirst().relationType()).isEqualTo(RelationType.SEQUEL);
+
+        when(query.getResultList()).thenReturn(List.<Object[]>of(
+                new Object[]{userId, animeId, "Frieren", sequelId, "Frieren S2", "AIRING", "AIRING"}
+        ));
+        assertThat(adapter.findUndeliveredAlerts(10)).hasSize(1);
+
+        when(query.executeUpdate()).thenReturn(1);
+        assertThat(adapter.markAlertDelivered(userId, sequelId, SequelAlertStage.AIRING, NOW)).isTrue();
     }
 }

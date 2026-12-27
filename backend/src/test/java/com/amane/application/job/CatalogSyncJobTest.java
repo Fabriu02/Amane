@@ -9,15 +9,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.amane.application.service.NotificationService;
 import com.amane.domain.model.AiringStatus;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.CatalogStatus;
 import com.amane.domain.model.ExternalAnimeData;
 import com.amane.domain.model.ExternalIds;
+import com.amane.domain.model.NotificationType;
+import com.amane.domain.model.SequelAlertStage;
 import com.amane.domain.port.out.AnimeCatalogPort;
 import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.ClockPort;
+import com.amane.domain.port.out.SequelAlertDeliveryPort;
+import com.amane.domain.port.out.SequelAlertDeliveryPort.UndeliveredSequelAlert;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -31,14 +36,24 @@ class CatalogSyncJobTest {
 
     private AnimeCatalogPort animeCatalogPort;
     private AnimeRepositoryPort animeRepositoryPort;
+    private SequelAlertDeliveryPort sequelAlertDeliveryPort;
+    private NotificationService notificationService;
     private CatalogSyncJob job;
 
     @BeforeEach
     void setUp() {
         animeCatalogPort = mock(AnimeCatalogPort.class);
         animeRepositoryPort = mock(AnimeRepositoryPort.class);
+        sequelAlertDeliveryPort = mock(SequelAlertDeliveryPort.class);
+        notificationService = mock(NotificationService.class);
         ClockPort clockPort = () -> NOW;
-        job = new CatalogSyncJob(animeCatalogPort, animeRepositoryPort, clockPort);
+        job = new CatalogSyncJob(
+                animeCatalogPort,
+                animeRepositoryPort,
+                sequelAlertDeliveryPort,
+                notificationService,
+                clockPort
+        );
     }
 
     @Test
@@ -52,7 +67,7 @@ class CatalogSyncJobTest {
     }
 
     @Test
-    void syncsStaleTrackedAnimesAcrossStatuses() {
+    void syncsStaleTrackedAnimesAndDispatchesIdempotentSequelAlerts() {
         when(animeCatalogPort.shouldPauseBackgroundSync()).thenReturn(false);
         Anime staleAiring = new Anime(
                 UUID.randomUUID(), "One Piece", AnimeFormat.TV, null, 24,
@@ -73,9 +88,26 @@ class CatalogSyncJobTest {
                 .thenReturn(List.of());
         when(animeCatalogPort.fetchByExternalId("21")).thenReturn(Optional.of(refreshed));
 
+        UUID userId = UUID.randomUUID();
+        UUID sequelId = UUID.randomUUID();
+        UndeliveredSequelAlert alert = new UndeliveredSequelAlert(
+                userId, UUID.randomUUID(), "Frieren", sequelId, "Frieren S2",
+                AiringStatus.AIRING, SequelAlertStage.AIRING
+        );
+        when(sequelAlertDeliveryPort.findUndeliveredAlerts(anyInt())).thenReturn(List.of(alert));
+        when(sequelAlertDeliveryPort.markAlertDelivered(userId, sequelId, SequelAlertStage.AIRING, NOW))
+                .thenReturn(true);
+
         int count = job.syncTrackedStaleAnimes();
 
         assertThat(count).isEqualTo(1);
         verify(animeRepositoryPort).upsertFromExternal(refreshed, NOW);
+        verify(notificationService).notifyUser(
+                eq(userId),
+                eq(NotificationType.SEQUEL_AIRING_ALERT),
+                eq("Secuela en emisión"),
+                any(),
+                eq("/anime/" + sequelId)
+        );
     }
 }

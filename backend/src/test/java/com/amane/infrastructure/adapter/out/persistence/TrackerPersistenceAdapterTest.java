@@ -67,7 +67,7 @@ class TrackerPersistenceAdapterTest {
     }
 
     @Test
-    void handlesSocialLookupsAndBayesianMetricsQueries() {
+    void handlesSocialLookupsAndBayesianCommunityMetricsQueries() {
         UUID u1 = UUID.randomUUID();
         UUID u2 = UUID.randomUUID();
         UUID animeId = UUID.randomUUID();
@@ -75,14 +75,16 @@ class TrackerPersistenceAdapterTest {
         when(entityManager.createNativeQuery(anyString())).thenReturn(query);
         when(query.setParameter(anyString(), any())).thenReturn(query);
         when(query.getSingleResult()).thenReturn(1L);
-        when(query.getResultList()).thenReturn(List.<Object[]>of(new Object[]{animeId, 15, 3}));
+        when(query.getResultList()).thenReturn(List.<Object[]>of(new Object[]{animeId, 15, 3, 12, 108L}));
         when(query.executeUpdate()).thenReturn(1);
 
         assertThat(adapter.isBlockedInEitherDirection(u1, u2)).isTrue();
         assertThat(adapter.areAcceptedFriends(u1, u2)).isTrue();
-        assertThat(adapter.findAllRewatchAggregates()).hasSize(1);
+        assertThat(adapter.findAllCommunityAggregates()).hasSize(1);
 
-        adapter.upsertRewatchMetric(animeId, 15, 3, new BigDecimal("20.00"), NOW);
+        adapter.upsertCommunityMetrics(
+                animeId, 15, 3, new BigDecimal("20.00"), new BigDecimal("8.90"), 12, NOW
+        );
         verify(query).executeUpdate();
     }
 }

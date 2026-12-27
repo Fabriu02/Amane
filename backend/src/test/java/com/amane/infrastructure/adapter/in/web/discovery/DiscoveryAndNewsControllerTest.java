@@ -86,18 +86,20 @@ class DiscoveryAndNewsControllerTest {
                 null, List.of(), List.of("Fantasy"), List.of("Madhouse"), null, null
         );
 
-        when(discoveryUseCase.getDiscovery(userId, 15)).thenReturn(new DiscoveryResult(
+        when(discoveryUseCase.getDiscovery(eq(userId), eq(15), any())).thenReturn(new DiscoveryResult(
                 false,
-                List.of(new DiscoveryItem(frieren, "Sugerido por tu preferencia hacia el estudio Madhouse"))
+                List.of(new DiscoveryItem(frieren, "Suggested because of your affinity for studio Madhouse"))
         ));
         when(sequelFeedUseCase.getSequelAlerts(userId, 0, 20)).thenReturn(new SequelAlertPageResult(
                 List.of(new SequelAlertView(frieren, sequel, RelationType.SEQUEL)), 0, 20, 1, 1
         ));
 
-        mockMvc.perform(get("/api/v1/me/discovery").with(verifiedJwt()))
+        mockMvc.perform(get("/api/v1/me/discovery")
+                        .header("Accept-Language", "en-US")
+                        .with(verifiedJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.coldStart").value(false))
-                .andExpect(jsonPath("$.items[0].explanation").value("Sugerido por tu preferencia hacia el estudio Madhouse"));
+                .andExpect(jsonPath("$.items[0].explanation").value("Suggested because of your affinity for studio Madhouse"));
 
         mockMvc.perform(get("/api/v1/me/news/sequels").with(verifiedJwt()))
                 .andExpect(status().isOk())

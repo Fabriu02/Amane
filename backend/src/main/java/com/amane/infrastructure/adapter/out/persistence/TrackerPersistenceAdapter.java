@@ -95,47 +95,64 @@ public class TrackerPersistenceAdapter implements
 
     @Override
     @SuppressWarnings("unchecked")
-    public List<AnimeRewatchAggregate> findAllRewatchAggregates() {
+    public List<AnimeCommunityAggregate> findAllCommunityAggregates() {
         String sql = """
                 SELECT
-                    anime_id,
-                    COUNT(*) FILTER (WHERE status = 'COMPLETED' OR rewatch_count > 0) AS completed_count,
-                    COUNT(*) FILTER (WHERE rewatch_count > 0) AS rewatched_count
-                FROM anime_entries
-                GROUP BY anime_id
+                    ae.anime_id,
+                    COUNT(*) FILTER (WHERE ae.status = 'COMPLETED' OR ae.rewatch_count > 0) AS completed_count,
+                    COUNT(*) FILTER (WHERE ae.rewatch_count > 0) AS rewatched_count,
+                    COUNT(*) FILTER (WHERE ae.score IS NOT NULL AND u.account_status = 'ACTIVE') AS score_vote_count,
+                    COALESCE(SUM(ae.score) FILTER (WHERE ae.score IS NOT NULL AND u.account_status = 'ACTIVE'), 0) AS score_sum
+                FROM anime_entries ae
+                JOIN users u ON u.id = ae.user_id
+                GROUP BY ae.anime_id
                 """;
         List<Object[]> rows = entityManager.createNativeQuery(sql).getResultList();
         return rows.stream()
-                .map(row -> new AnimeRewatchAggregate(
+                .map(row -> new AnimeCommunityAggregate(
                         (UUID) row[0],
                         ((Number) row[1]).intValue(),
-                        ((Number) row[2]).intValue()
+                        ((Number) row[2]).intValue(),
+                        ((Number) row[3]).intValue(),
+                        ((Number) row[4]).longValue()
                 ))
                 .toList();
     }
 
     @Override
-    public void upsertRewatchMetric(
+    public void upsertCommunityMetrics(
             UUID animeId,
             int completedCount,
             int rewatchedCount,
             BigDecimal rewatchIndex,
+            BigDecimal amaneScore,
+            int amaneScoreCount,
             Instant calculatedAt
     ) {
         entityManager.createNativeQuery("""
-                INSERT INTO anime_metrics (anime_id, completed_count, rewatched_count, rewatch_index, calculated_at)
-                VALUES (:animeId, :completedCount, :rewatchedCount, :rewatchIndex, :calculatedAt)
+                INSERT INTO anime_metrics (
+                    anime_id, completed_count, rewatched_count, rewatch_index,
+                    amane_score, amane_score_count, calculated_at
+                )
+                VALUES (
+                    :animeId, :completedCount, :rewatchedCount, :rewatchIndex,
+                    :amaneScore, :amaneScoreCount, :calculatedAt
+                )
                 ON CONFLICT (anime_id)
                 DO UPDATE SET
                     completed_count = EXCLUDED.completed_count,
                     rewatched_count = EXCLUDED.rewatched_count,
                     rewatch_index = EXCLUDED.rewatch_index,
+                    amane_score = EXCLUDED.amane_score,
+                    amane_score_count = EXCLUDED.amane_score_count,
                     calculated_at = EXCLUDED.calculated_at
                 """)
                 .setParameter("animeId", animeId)
                 .setParameter("completedCount", completedCount)
                 .setParameter("rewatchedCount", rewatchedCount)
                 .setParameter("rewatchIndex", rewatchIndex)
+                .setParameter("amaneScore", amaneScore)
+                .setParameter("amaneScoreCount", amaneScoreCount)
                 .setParameter("calculatedAt", calculatedAt)
                 .executeUpdate();
     }

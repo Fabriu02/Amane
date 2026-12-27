@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Pure domain entity representing an anime in Amane's canonical catalog (ADR-001..005).
+ * Pure domain entity representing an anime in Amane's canonical catalog (ADR-001..005, ADR-009).
  */
 public record Anime(
         UUID id,
@@ -29,7 +29,8 @@ public record Anime(
         List<String> genres,
         List<String> studios,
         RewatchMetric rewatchMetric,
-        List<Anime> sequels
+        List<Anime> sequels,
+        AmaneScoreMetric amaneMetric
 ) {
     public Anime {
         Objects.requireNonNull(id, "id must not be null");
@@ -44,6 +45,45 @@ public record Anime(
         studios = studios == null ? List.of() : List.copyOf(studios);
         rewatchMetric = rewatchMetric == null ? RewatchMetric.empty() : rewatchMetric;
         sequels = sequels == null ? List.of() : List.copyOf(sequels);
+        amaneMetric = amaneMetric == null ? AmaneScoreMetric.empty() : amaneMetric;
+    }
+
+    public Anime(
+            UUID id,
+            String canonicalTitle,
+            AnimeFormat format,
+            Integer totalEpisodes,
+            Integer durationMinutes,
+            AiringStatus airingStatus,
+            AnimeSeason season,
+            Integer seasonYear,
+            LocalDate startDate,
+            String coverImageUrl,
+            BigDecimal globalScore,
+            CatalogStatus catalogStatus,
+            Instant lastSyncedAt,
+            ExternalIds externalIds,
+            List<AnimeTitle> titles,
+            List<String> genres,
+            List<String> studios,
+            RewatchMetric rewatchMetric,
+            List<Anime> sequels
+    ) {
+        this(
+                id, canonicalTitle, format, totalEpisodes, durationMinutes, airingStatus,
+                season, seasonYear, startDate, coverImageUrl, globalScore, catalogStatus,
+                lastSyncedAt, externalIds, titles, genres, studios, rewatchMetric, sequels,
+                AmaneScoreMetric.empty()
+        );
+    }
+
+    public String englishTitle() {
+        for (AnimeTitle t : titles) {
+            if (t.type() == TitleType.ENGLISH && !t.title().isBlank()) {
+                return t.title();
+            }
+        }
+        return null;
     }
 
     /**

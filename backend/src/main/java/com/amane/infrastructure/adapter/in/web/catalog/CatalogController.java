@@ -11,6 +11,7 @@ import com.amane.domain.port.in.catalog.SearchAnimeUseCase.SearchQuery;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.AnimeDetailResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.AnimeSearchPageResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.CatalogFeedResponse;
+import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.CommunityTopResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.SeasonalFeedResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -72,5 +73,15 @@ public class CatalogController {
             @RequestParam(defaultValue = "POPULARITY") SeasonalSort sort
     ) {
         return ResponseEntity.ok(SeasonalFeedResponse.from(getTrendingAndSeasonalUseCase.getSeasonal(sort)));
+    }
+
+    @GetMapping("/catalog/top")
+    public ResponseEntity<CommunityTopResponse> getCommunityTopAnimes(
+            @RequestParam(required = false) AnimeFormat format,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) int limit
+    ) {
+        return ResponseEntity.ok(CommunityTopResponse.from(
+                getTrendingAndSeasonalUseCase.getCommunityTop(format, limit)
+        ));
     }
 }

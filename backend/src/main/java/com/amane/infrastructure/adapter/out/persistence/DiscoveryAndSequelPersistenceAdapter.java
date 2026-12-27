@@ -1,11 +1,15 @@
 package com.amane.infrastructure.adapter.out.persistence;
 
+import com.amane.domain.model.AiringStatus;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.RelationType;
+import com.amane.domain.model.SequelAlertStage;
 import com.amane.domain.policy.AffinityScoringEngine.RatedAnime;
 import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.DiscoveryAndSequelQueryPort;
+import com.amane.domain.port.out.SequelAlertDeliveryPort;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -14,10 +18,12 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
- * PostgreSQL read adapter for Discovery affinity vectors and multiformat sequel feeds (F-REC-001, F-NOT-001).
+ * PostgreSQL adapter for Discovery affinity vectors, multiformat sequel feeds,
+ * and idempotent sequel_alert_deliveries tracking (F-REC-001, F-NOT-001, ADR-009).
  */
 @Component
-public class DiscoveryAndSequelPersistenceAdapter implements DiscoveryAndSequelQueryPort {
+public class DiscoveryAndSequelPersistenceAdapter
+        implements DiscoveryAndSequelQueryPort, SequelAlertDeliveryPort {
 
     private final EntityManager entityManager;
     private final AnimeRepositoryPort animeRepositoryPort;
@@ -118,5 +124,63 @@ public class DiscoveryAndSequelPersistenceAdapter implements DiscoveryAndSequelQ
                 .toList();
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
         return new SequelRelationsPage(content, total, totalPages);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<UndeliveredSequelAlert> findUndeliveredAlerts(int limit) {
+        String sql = """
+                SELECT
+                    ae.user_id,
+                    src.id AS followed_id,
+                    src.canonical_title AS followed_title,
+                    tgt.id AS sequel_id,
+                    tgt.canonical_title AS sequel_title,
+                    tgt.airing_status,
+                    CASE WHEN tgt.airing_status = 'AIRING' THEN 'AIRING' ELSE 'ANNOUNCED' END AS stage
+                FROM anime_relations ar
+                JOIN anime_entries ae ON ae.anime_id = ar.source_anime_id
+                JOIN users u ON u.id = ae.user_id AND u.account_status = 'ACTIVE'
+                JOIN animes src ON src.id = ar.source_anime_id
+                JOIN animes tgt ON tgt.id = ar.target_anime_id
+                WHERE ar.relation_type IN ('SEQUEL', 'SPIN_OFF', 'SIDE_STORY')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM sequel_alert_deliveries sad
+                      WHERE sad.user_id = ae.user_id
+                        AND sad.sequel_anime_id = tgt.id
+                        AND sad.alert_stage = (CASE WHEN tgt.airing_status = 'AIRING' THEN 'AIRING' ELSE 'ANNOUNCED' END)
+                  )
+                LIMIT :limit
+                """;
+        List<Object[]> rows = entityManager.createNativeQuery(sql)
+                .setParameter("limit", limit)
+                .getResultList();
+
+        return rows.stream()
+                .map(r -> new UndeliveredSequelAlert(
+                        (UUID) r[0],
+                        (UUID) r[1],
+                        (String) r[2],
+                        (UUID) r[3],
+                        (String) r[4],
+                        AiringStatus.valueOf((String) r[5]),
+                        SequelAlertStage.valueOf((String) r[6])
+                ))
+                .toList();
+    }
+
+    @Override
+    public boolean markAlertDelivered(UUID userId, UUID sequelAnimeId, SequelAlertStage stage, Instant notifiedAt) {
+        int inserted = entityManager.createNativeQuery("""
+                INSERT INTO sequel_alert_deliveries (user_id, sequel_anime_id, alert_stage, notified_at)
+                VALUES (:userId, :sequelAnimeId, :stage, :notifiedAt)
+                ON CONFLICT (user_id, sequel_anime_id, alert_stage) DO NOTHING
+                """)
+                .setParameter("userId", userId)
+                .setParameter("sequelAnimeId", sequelAnimeId)
+                .setParameter("stage", stage.name())
+                .setParameter("notifiedAt", notifiedAt)
+                .executeUpdate();
+        return inserted > 0;
     }
 }

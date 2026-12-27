@@ -1,6 +1,7 @@
 package com.amane.infrastructure.adapter.in.web.catalog;
 
 import com.amane.domain.model.AiringStatus;
+import com.amane.domain.model.AmaneScoreMetric;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.AnimeSeason;
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * REST response DTOs matching openapi.yaml Catalog & News schemas (F-TRK-001, F-NOT-001, ADR-003..004).
+ * REST response DTOs matching openapi.yaml v1.1 Catalog & News schemas (F-TRK-001, F-NOT-001, ADR-003..004, ADR-009).
  */
 public final class CatalogDtos {
 
@@ -25,34 +26,7 @@ public final class CatalogDtos {
     public record AnimeSummaryResponse(
             UUID id,
             String canonicalTitle,
-            AnimeFormat format,
-            Integer totalEpisodes,
-            Integer durationMinutes,
-            AiringStatus airingStatus,
-            AnimeSeason season,
-            Integer seasonYear,
-            String coverImageUrl,
-            BigDecimal globalScore
-    ) {
-        public static AnimeSummaryResponse from(Anime anime) {
-            return new AnimeSummaryResponse(
-                    anime.id(),
-                    anime.canonicalTitle(),
-                    anime.format(),
-                    anime.totalEpisodes(),
-                    anime.durationMinutes(),
-                    anime.airingStatus(),
-                    anime.season(),
-                    anime.seasonYear(),
-                    anime.coverImageUrl(),
-                    anime.globalScore()
-            );
-        }
-    }
-
-    public record AnimeDetailResponse(
-            UUID id,
-            String canonicalTitle,
+            String englishTitle,
             AnimeFormat format,
             Integer totalEpisodes,
             Integer durationMinutes,
@@ -61,17 +35,14 @@ public final class CatalogDtos {
             Integer seasonYear,
             String coverImageUrl,
             BigDecimal globalScore,
-            LocalDate startDate,
-            List<String> genres,
-            List<String> studios,
-            ExternalIds externalIds,
-            RewatchMetric rewatchMetric,
-            List<AnimeSummaryResponse> sequels
+            BigDecimal amaneScore,
+            int amaneScoreCount
     ) {
-        public static AnimeDetailResponse from(Anime anime) {
-            return new AnimeDetailResponse(
+        public static AnimeSummaryResponse from(Anime anime) {
+            return new AnimeSummaryResponse(
                     anime.id(),
                     anime.canonicalTitle(),
+                    anime.englishTitle(),
                     anime.format(),
                     anime.totalEpisodes(),
                     anime.durationMinutes(),
@@ -80,11 +51,55 @@ public final class CatalogDtos {
                     anime.seasonYear(),
                     anime.coverImageUrl(),
                     anime.globalScore(),
+                    anime.amaneMetric().amaneScore(),
+                    anime.amaneMetric().voteCount()
+            );
+        }
+    }
+
+    public record AnimeDetailResponse(
+            UUID id,
+            String canonicalTitle,
+            String englishTitle,
+            AnimeFormat format,
+            Integer totalEpisodes,
+            Integer durationMinutes,
+            AiringStatus airingStatus,
+            AnimeSeason season,
+            Integer seasonYear,
+            String coverImageUrl,
+            BigDecimal globalScore,
+            BigDecimal amaneScore,
+            int amaneScoreCount,
+            LocalDate startDate,
+            List<String> genres,
+            List<String> studios,
+            ExternalIds externalIds,
+            RewatchMetric rewatchMetric,
+            AmaneScoreMetric amaneMetric,
+            List<AnimeSummaryResponse> sequels
+    ) {
+        public static AnimeDetailResponse from(Anime anime) {
+            return new AnimeDetailResponse(
+                    anime.id(),
+                    anime.canonicalTitle(),
+                    anime.englishTitle(),
+                    anime.format(),
+                    anime.totalEpisodes(),
+                    anime.durationMinutes(),
+                    anime.airingStatus(),
+                    anime.season(),
+                    anime.seasonYear(),
+                    anime.coverImageUrl(),
+                    anime.globalScore(),
+                    anime.amaneMetric().amaneScore(),
+                    anime.amaneMetric().voteCount(),
                     anime.startDate(),
                     anime.genres(),
                     anime.studios(),
                     anime.externalIds(),
                     anime.rewatchMetric(),
+                    anime.amaneMetric(),
                     anime.sequels().stream().map(AnimeSummaryResponse::from).toList()
             );
         }
@@ -135,6 +150,14 @@ public final class CatalogDtos {
                     result.items().stream().map(AnimeSummaryResponse::from).toList(),
                     result.catalogDegraded()
             );
+        }
+    }
+
+    public record CommunityTopResponse(
+            List<AnimeSummaryResponse> items
+    ) {
+        public static CommunityTopResponse from(List<Anime> items) {
+            return new CommunityTopResponse(items.stream().map(AnimeSummaryResponse::from).toList());
         }
     }
 }

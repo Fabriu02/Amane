@@ -1,6 +1,8 @@
 package com.amane.domain.policy;
 
+import com.amane.domain.model.AmaneScoreMetric;
 import com.amane.domain.model.Anime;
+import com.amane.domain.model.ExplanationLanguage;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,23 +13,22 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Pure domain affinity scoring engine (F-REC-001, RN-010, RN-036..038).
- * Weights: 60% genre affinity, 25% studio affinity, 15% global catalog score.
- * Scores >= 7 feed the positive preference vector; scores 9 and 10 receive double weight.
+ * Pure domain affinity scoring engine (F-REC-001, RN-010, RN-036..038, ADR-009).
+ * Weights: 60% genre affinity, 25% studio affinity, 15% hybrid community quality
+ * (Amane Bayesian score when representative >= 10 votes, fallback global catalog score).
+ * Supports ES/EN explanations and max 2 consecutive items from the same studio.
  */
 public class AffinityScoringEngine {
 
     public static final int MIN_POSITIVE_ENTRIES = 3;
     public static final int MIN_POSITIVE_SCORE = 7;
     public static final int DOUBLE_WEIGHT_SCORE = 9;
+    public static final int MAX_CONSECUTIVE_SAME_STUDIO = 2;
 
     private static final double GENRE_WEIGHT = 0.60;
     private static final double STUDIO_WEIGHT = 0.25;
     private static final double QUALITY_WEIGHT = 0.15;
 
-    /**
-     * Checks whether the user has enough rated entries (>= 3 with score >= 7) to exit cold start (RN-038).
-     */
     public boolean isColdStart(List<RatedAnime> ratedEntries) {
         if (ratedEntries == null) {
             return true;
@@ -38,18 +39,26 @@ public class AffinityScoringEngine {
         return positiveCount < MIN_POSITIVE_ENTRIES;
     }
 
-    /**
-     * Scores and ranks unseen candidate animes with clean natural-language explanations (RN-010, RN-036..037).
-     */
     public List<ScoredDiscovery> rankCandidates(
             List<RatedAnime> userRatedEntries,
             List<Anime> candidates,
             Set<UUID> excludedAnimeIds,
             int limit
     ) {
+        return rankCandidates(userRatedEntries, candidates, excludedAnimeIds, limit, ExplanationLanguage.ES);
+    }
+
+    public List<ScoredDiscovery> rankCandidates(
+            List<RatedAnime> userRatedEntries,
+            List<Anime> candidates,
+            Set<UUID> excludedAnimeIds,
+            int limit,
+            ExplanationLanguage language
+    ) {
         if (candidates == null || candidates.isEmpty() || limit <= 0) {
             return List.of();
         }
+        ExplanationLanguage lang = language == null ? ExplanationLanguage.ES : language;
 
         Map<String, Double> genreWeights = new HashMap<>();
         Map<String, Double> studioWeights = new HashMap<>();
@@ -78,17 +87,50 @@ public class AffinityScoringEngine {
         List<ScoredDiscovery> scored = new ArrayList<>();
         for (Anime candidate : candidates) {
             if (excludedAnimeIds != null && excludedAnimeIds.contains(candidate.id())) {
-                continue; // RN-010: strict exclusion of any anime already in user's list
+                continue; // RN-010
             }
-            ScoredDiscovery item = scoreCandidate(candidate, genreWeights, maxGenreWeight, studioWeights, maxStudioWeight);
-            scored.add(item);
+            scored.add(scoreCandidate(candidate, genreWeights, maxGenreWeight, studioWeights, maxStudioWeight, lang));
         }
 
-        return scored.stream()
+        List<ScoredDiscovery> sorted = scored.stream()
                 .sorted(Comparator.comparingDouble(ScoredDiscovery::score).reversed()
                         .thenComparing(d -> d.anime().canonicalTitle()))
-                .limit(limit)
                 .toList();
+
+        return diversifyByStudio(sorted, limit);
+    }
+
+    public static String coldStartExplanation(ExplanationLanguage language) {
+        return language == ExplanationLanguage.EN
+                ? "Featured seasonal trend to help calibrate your personal preferences"
+                : "Tendencia destacada de la temporada para ayudarte a calibrar tus preferencias";
+    }
+
+    private List<ScoredDiscovery> diversifyByStudio(List<ScoredDiscovery> sorted, int limit) {
+        List<ScoredDiscovery> pool = new ArrayList<>(sorted);
+        List<ScoredDiscovery> result = new ArrayList<>(Math.min(limit, pool.size()));
+
+        while (!pool.isEmpty() && result.size() < limit) {
+            int chosenIndex = 0;
+            if (result.size() >= MAX_CONSECUTIVE_SAME_STUDIO) {
+                String prev1 = primaryStudio(result.get(result.size() - 1));
+                String prev2 = primaryStudio(result.get(result.size() - 2));
+                if (prev1 != null && prev1.equals(prev2)) {
+                    for (int i = 0; i < pool.size(); i++) {
+                        if (!prev1.equals(primaryStudio(pool.get(i)))) {
+                            chosenIndex = i;
+                            break;
+                        }
+                    }
+                }
+            }
+            result.add(pool.remove(chosenIndex));
+        }
+        return result;
+    }
+
+    private String primaryStudio(ScoredDiscovery item) {
+        return item.anime().studios().isEmpty() ? null : item.anime().studios().getFirst();
     }
 
     private ScoredDiscovery scoreCandidate(
@@ -96,7 +138,8 @@ public class AffinityScoringEngine {
             Map<String, Double> genreWeights,
             double maxGenreWeight,
             Map<String, Double> studioWeights,
-            double maxStudioWeight
+            double maxStudioWeight,
+            ExplanationLanguage lang
     ) {
         List<String> matchedGenres = candidate.genres().stream()
                 .filter(genreWeights::containsKey)
@@ -121,39 +164,56 @@ public class AffinityScoringEngine {
             studioScore = studioWeights.get(matchedStudios.getFirst()) / maxStudioWeight;
         }
 
-        BigDecimal globalScore = candidate.globalScore();
-        double qualityScore = globalScore == null ? 0.5 : Math.min(1.0, Math.max(0.0, globalScore.doubleValue() / 10.0));
+        // ADR-009: prefer representative Amane Bayesian score (>= 10 votes), fallback globalScore
+        AmaneScoreMetric amaneMetric = candidate.amaneMetric();
+        BigDecimal effectiveScore = amaneMetric != null && amaneMetric.isRepresentative()
+                ? amaneMetric.amaneScore()
+                : candidate.globalScore();
+        double qualityScore = effectiveScore == null
+                ? 0.5
+                : Math.min(1.0, Math.max(0.0, effectiveScore.doubleValue() / 10.0));
 
         double genreContribution = GENRE_WEIGHT * genreScore;
         double studioContribution = STUDIO_WEIGHT * studioScore;
         double totalScore = genreContribution + studioContribution + (QUALITY_WEIGHT * qualityScore);
 
-        String explanation = buildNaturalExplanation(matchedGenres, matchedStudios, genreContribution, studioContribution);
+        String explanation = buildNaturalExplanation(
+                matchedGenres, matchedStudios, genreContribution, studioContribution, lang
+        );
         return new ScoredDiscovery(candidate, totalScore, explanation);
     }
 
-    /**
-     * Generates a concise, natural Spanish explanation without technical jargon or numeric scores (RN-037).
-     */
     private String buildNaturalExplanation(
             List<String> matchedGenres,
             List<String> matchedStudios,
             double genreContribution,
-            double studioContribution
+            double studioContribution,
+            ExplanationLanguage lang
     ) {
+        boolean en = lang == ExplanationLanguage.EN;
         if (!matchedStudios.isEmpty() && studioContribution >= genreContribution) {
-            return "Sugerido por tu preferencia hacia el estudio " + matchedStudios.getFirst();
+            return en
+                    ? "Suggested because of your affinity for studio " + matchedStudios.getFirst()
+                    : "Sugerido por tu preferencia hacia el estudio " + matchedStudios.getFirst();
         }
         if (matchedGenres.size() >= 2) {
-            return "Sugerido por tus altas valoraciones en " + matchedGenres.get(0) + " y " + matchedGenres.get(1);
+            return en
+                    ? "Suggested based on your high ratings in " + matchedGenres.get(0) + " and " + matchedGenres.get(1)
+                    : "Sugerido por tus altas valoraciones en " + matchedGenres.get(0) + " y " + matchedGenres.get(1);
         }
         if (matchedGenres.size() == 1) {
-            return "Sugerido por tus altas valoraciones en " + matchedGenres.getFirst();
+            return en
+                    ? "Suggested based on your high ratings in " + matchedGenres.getFirst()
+                    : "Sugerido por tus altas valoraciones en " + matchedGenres.getFirst();
         }
         if (!matchedStudios.isEmpty()) {
-            return "Sugerido por tu preferencia hacia el estudio " + matchedStudios.getFirst();
+            return en
+                    ? "Suggested because of your affinity for studio " + matchedStudios.getFirst()
+                    : "Sugerido por tu preferencia hacia el estudio " + matchedStudios.getFirst();
         }
-        return "Sugerido por su destacada valoración en la comunidad";
+        return en
+                ? "Suggested for its strong community reception"
+                : "Sugerido por su destacada valoración en la comunidad";
     }
 
     public record RatedAnime(Anime anime, Integer score) {

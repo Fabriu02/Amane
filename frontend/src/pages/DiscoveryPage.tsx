@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import { AnimeCard } from '../components/AnimeCard';
+import { useI18n } from '../i18n/I18nContext';
 
 export function DiscoveryPage() {
+  const { lang, t } = useI18n();
   const { data, isLoading } = useQuery({
-    queryKey: ['discovery'],
+    queryKey: ['discovery', lang],
     queryFn: () => api.getDiscovery(15),
   });
 
@@ -14,11 +16,9 @@ export function DiscoveryPage() {
       <div>
         <div className="flex items-center gap-2">
           <Sparkles className="h-6 w-6 text-indigo-400" />
-          <h1 className="font-display text-2xl font-bold text-white">Descubrimiento por Afinidad</h1>
+          <h1 className="font-display text-2xl font-bold text-white">{t.discoveryTitle}</h1>
         </div>
-        <p className="mt-1 text-sm text-zinc-400">
-          Sugerencias personalizadas excluyendo obras ya registradas en tu lista (RN-010, RN-036..038).
-        </p>
+        <p className="mt-1 text-sm text-zinc-400">{t.discoverySubtitle}</p>
       </div>
 
       {data?.coldStart && (

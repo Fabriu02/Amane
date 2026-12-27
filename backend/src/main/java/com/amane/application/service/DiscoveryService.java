@@ -1,6 +1,7 @@
 package com.amane.application.service;
 
 import com.amane.domain.model.Anime;
+import com.amane.domain.model.ExplanationLanguage;
 import com.amane.domain.model.NotificationType;
 import com.amane.domain.policy.AffinityScoringEngine;
 import com.amane.domain.policy.AffinityScoringEngine.RatedAnime;
@@ -10,6 +11,9 @@ import com.amane.domain.port.in.discovery.GetAffinityRecommendationsUseCase;
 import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.DiscoveryAndSequelQueryPort;
 import com.amane.domain.port.out.DiscoveryAndSequelQueryPort.SequelRelationsPage;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -18,54 +22,76 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Orchestrates personalized affinity discovery (with cold-start fallback) and multiformat sequel alerts
- * (F-REC-001, F-NOT-001, RN-010, RN-036..038, RN-043).
+ * Orchestrates personalized affinity discovery (with bilingual ES/EN explanations, cold-start fallback,
+ * and Micrometer telemetry) and multiformat sequel alerts (F-REC-001, F-NOT-001, ADR-009).
  */
 @Service
 public class DiscoveryService implements GetAffinityRecommendationsUseCase, GetSequelFeedUseCase {
 
     private static final int MAX_CANDIDATE_POOL = 200;
-    private static final String COLD_START_EXPLANATION =
-            "Tendencia destacada de la temporada para ayudarte a calibrar tus preferencias";
 
     private final DiscoveryAndSequelQueryPort queryPort;
     private final AnimeRepositoryPort animeRepositoryPort;
     private final GetTrendingAndSeasonalUseCase trendingUseCase;
     private final NotificationService notificationService;
+    private final MeterRegistry meterRegistry;
     private final AffinityScoringEngine scoringEngine = new AffinityScoringEngine();
 
     public DiscoveryService(
             DiscoveryAndSequelQueryPort queryPort,
             AnimeRepositoryPort animeRepositoryPort,
             GetTrendingAndSeasonalUseCase trendingUseCase,
-            NotificationService notificationService
+            NotificationService notificationService,
+            MeterRegistry meterRegistry
     ) {
         this.queryPort = queryPort;
         this.animeRepositoryPort = animeRepositoryPort;
         this.trendingUseCase = trendingUseCase;
         this.notificationService = notificationService;
+        this.meterRegistry = meterRegistry;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public DiscoveryResult getDiscovery(UUID userId, int limit) {
+    public DiscoveryResult getDiscovery(UUID userId, int limit, ExplanationLanguage language) {
+        ExplanationLanguage lang = language == null ? ExplanationLanguage.ES : language;
+        Timer.Sample sample = Timer.start(meterRegistry);
+
         Set<UUID> excludedIds = queryPort.findAllTrackedAnimeIds(userId);
         List<RatedAnime> ratedAnimes = queryPort.findRatedAnimesByUserId(userId);
+        boolean coldStart = scoringEngine.isColdStart(ratedAnimes);
 
-        if (scoringEngine.isColdStart(ratedAnimes)) {
+        DiscoveryResult result;
+        if (coldStart) {
+            String explanation = AffinityScoringEngine.coldStartExplanation(lang);
             List<DiscoveryItem> coldStartItems = trendingUseCase.getTrending().items().stream()
                     .filter(anime -> !excludedIds.contains(anime.id())) // RN-010
                     .limit(limit)
-                    .map(anime -> new DiscoveryItem(anime, COLD_START_EXPLANATION))
+                    .map(anime -> new DiscoveryItem(anime, explanation))
                     .toList();
-            return new DiscoveryResult(true, coldStartItems);
+            result = new DiscoveryResult(true, coldStartItems);
+        } else {
+            List<Anime> candidates = queryPort.findCandidateAnimesNotInUserList(userId, MAX_CANDIDATE_POOL);
+            List<DiscoveryItem> items = scoringEngine
+                    .rankCandidates(ratedAnimes, candidates, excludedIds, limit, lang)
+                    .stream()
+                    .map(scored -> new DiscoveryItem(scored.anime(), scored.explanation()))
+                    .toList();
+            result = new DiscoveryResult(false, items);
         }
 
-        List<Anime> candidates = queryPort.findCandidateAnimesNotInUserList(userId, MAX_CANDIDATE_POOL);
-        List<DiscoveryItem> items = scoringEngine.rankCandidates(ratedAnimes, candidates, excludedIds, limit).stream()
-                .map(scored -> new DiscoveryItem(scored.anime(), scored.explanation()))
-                .toList();
-        return new DiscoveryResult(false, items);
+        String langTag = lang.name().toLowerCase();
+        String coldStartTag = String.valueOf(coldStart);
+        Counter.builder("amane.discovery.requests")
+                .tag("cold_start", coldStartTag)
+                .tag("lang", langTag)
+                .register(meterRegistry)
+                .increment();
+        sample.stop(Timer.builder("amane.discovery.latency")
+                .tag("cold_start", coldStartTag)
+                .register(meterRegistry));
+
+        return result;
     }
 
     @Override
@@ -93,9 +119,6 @@ public class DiscoveryService implements GetAffinityRecommendationsUseCase, GetS
         );
     }
 
-    /**
-     * Emits an In-App SEQUEL_AIRING_ALERT notification (and optional opt-in email via AFTER_COMMIT) (F-NOT-001, RN-017..018, RN-043).
-     */
     @Transactional
     public void notifySequelAiring(UUID userId, Anime followedAnime, Anime sequelAnime) {
         notificationService.notifyUser(

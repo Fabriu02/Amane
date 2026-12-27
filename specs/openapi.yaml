@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Amane API
-  version: 1.0.0
+  version: 1.1.0
   summary: API REST de Amane (Anime Tracker & Discovery)
   description: >-
     Contrato API-First de Amane (v1). Cumple con requirements.md v1.0-final (43 RN-xxx),
-    architect.md v1.0-final y ADR-001 a ADR-008. Todas las fechas/horas se intercambian en UTC
+    architect.md v1.0-final y ADR-001 a ADR-009. Todas las fechas/horas se intercambian en UTC
     (ISO-8601 con sufijo Z), los identificadores de recurso son UUIDv7 y los errores siguen RFC 9457.
   license:
     name: MIT
@@ -269,6 +269,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SeasonalFeedResponse'
+
+  /catalog/top:
+    get:
+      tags: [Catalog & News]
+      operationId: getCommunityTopAnimes
+      summary: Top Comunitario de Amane con ponderación bayesiana C=10 (ADR-004, ADR-009)
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnimeFormat'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Ranking comunitario de Amane ordenado por amaneScore DESC
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommunityTopResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /me/news/sequels:
     get:
@@ -792,7 +824,7 @@ paths:
     get:
       tags: [Discovery]
       operationId: getAffinityDiscovery
-      summary: Obtener recomendaciones automáticas por afinidad con explicación natural o cold start (F-REC-001, RN-010, RN-036..038)
+      summary: Obtener recomendaciones automáticas por afinidad con explicación natural bilingüe o cold start (F-REC-001, RN-010, RN-036..038, ADR-009)
       parameters:
         - name: limit
           in: query
@@ -802,6 +834,13 @@ paths:
             minimum: 1
             maximum: 30
             default: 15
+        - name: Accept-Language
+          in: header
+          required: false
+          description: Idioma de localización de explicaciones naturales (es por defecto, en soportado — ADR-009)
+          schema:
+            type: string
+            default: es
       responses:
         '200':
           description: Sugerencias personalizadas o tendencias en cold start
@@ -1165,6 +1204,9 @@ components:
           format: uuid
         canonicalTitle:
           type: string
+        englishTitle:
+          type: [string, 'null']
+          description: Título localizado en inglés cuando está disponible en catálogo (ADR-009)
         format:
           $ref: '#/components/schemas/AnimeFormat'
         totalEpisodes:
@@ -1184,6 +1226,32 @@ components:
           format: uri
         globalScore:
           type: [number, 'null']
+        amaneScore:
+          type: [number, 'null']
+          description: Puntuación comunitaria bayesiana de Amane (1.00 a 10.00, C=10 — ADR-009)
+        amaneScoreCount:
+          type: integer
+          default: 0
+
+    AmaneScoreMetric:
+      type: object
+      properties:
+        amaneScore:
+          type: [number, 'null']
+        voteCount:
+          type: integer
+        confidenceLabel:
+          type: [string, 'null']
+          enum: [IN_CALIBRATION, REPRESENTATIVE_SAMPLE, null]
+
+    CommunityTopResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeSummary'
 
     RewatchMetric:
       type: object
@@ -1217,6 +1285,8 @@ components:
               $ref: '#/components/schemas/ExternalIds'
             rewatchMetric:
               $ref: '#/components/schemas/RewatchMetric'
+            amaneMetric:
+              $ref: '#/components/schemas/AmaneScoreMetric'
             sequels:
               type: array
               items:

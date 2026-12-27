@@ -58,9 +58,16 @@ export interface RewatchMetric {
   confidenceLabel: 'IN_CALIBRATION' | 'REPRESENTATIVE_SAMPLE' | null;
 }
 
+export interface AmaneScoreMetric {
+  amaneScore: number | null;
+  voteCount: number;
+  confidenceLabel: 'IN_CALIBRATION' | 'REPRESENTATIVE_SAMPLE' | null;
+}
+
 export interface AnimeSummary {
   id: string;
   canonicalTitle: string;
+  englishTitle?: string | null;
   format: AnimeFormat;
   totalEpisodes: number | null;
   durationMinutes: number | null;
@@ -69,6 +76,8 @@ export interface AnimeSummary {
   seasonYear: number | null;
   coverImageUrl: string | null;
   globalScore: number | null;
+  amaneScore?: number | null;
+  amaneScoreCount?: number;
 }
 
 export interface AnimeDetail extends AnimeSummary {
@@ -77,6 +86,7 @@ export interface AnimeDetail extends AnimeSummary {
   studios: string[];
   externalIds: ExternalIds;
   rewatchMetric: RewatchMetric;
+  amaneMetric?: AmaneScoreMetric;
   sequels: AnimeSummary[];
 }
 
@@ -97,6 +107,10 @@ export interface CatalogFeedResponse {
 export interface SeasonalFeedResponse extends CatalogFeedResponse {
   season: AnimeSeason;
   seasonYear: number;
+}
+
+export interface CommunityTopResponse {
+  items: AnimeSummary[];
 }
 
 export interface AnimeEntryResponse {

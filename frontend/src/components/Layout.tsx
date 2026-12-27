@@ -17,9 +17,11 @@ import { Link, NavLink } from 'react-router-dom';
 import { api } from '../api/client';
 import { mockStateControls } from '../api/mockApi';
 import { useAuth } from '../auth/AuthContext';
+import { useI18n } from '../i18n/I18nContext';
 
 export function Layout({ children }: { children: ReactNode }) {
   const { user, mockMode, loginWithOidc, enableMockDemo, logout, refreshUser } = useAuth();
+  const { lang, setLang, titlePref, setTitlePref, t } = useI18n();
   const queryClient = useQueryClient();
   const [showSimMenu, setShowSimMenu] = useState(false);
 
@@ -54,29 +56,29 @@ export function Layout({ children }: { children: ReactNode }) {
             <nav className="hidden items-center gap-1 md:flex">
               <NavLink to="/" end className={navLinkClass}>
                 <Compass className="h-4 w-4" />
-                Explorar
+                {t.explore}
               </NavLink>
               {user?.accountStatus === 'ACTIVE' && (
                 <>
                   <NavLink to="/list" className={navLinkClass}>
                     <ListChecks className="h-4 w-4" />
-                    Mi Lista
+                    {t.myList}
                   </NavLink>
                   <NavLink to="/inbox" className={navLinkClass}>
                     <Inbox className="h-4 w-4" />
-                    Buzón
+                    {t.inbox}
                   </NavLink>
                   <NavLink to="/discovery" className={navLinkClass}>
                     <Sparkles className="h-4 w-4" />
-                    Afinidad
+                    {t.discovery}
                   </NavLink>
                   <NavLink to="/news" className={navLinkClass}>
                     <Newspaper className="h-4 w-4" />
-                    Novedades
+                    {t.news}
                   </NavLink>
                   <NavLink to="/friends" className={navLinkClass}>
                     <Users className="h-4 w-4" />
-                    Amigos
+                    {t.friends}
                   </NavLink>
                 </>
               )}
@@ -84,6 +86,27 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Phase 4 i18n (ES/EN) + Title preference (Romaji/English) toggles */}
+            <div className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px] font-medium sm:flex">
+              <button
+                onClick={() => {
+                  setLang(lang === 'es' ? 'en' : 'es');
+                  void queryClient.invalidateQueries({ queryKey: ['discovery'] });
+                }}
+                className="rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                title="Cambiar idioma / Switch language (ADR-009)"
+              >
+                {lang.toUpperCase()}
+              </button>
+              <span className="text-zinc-700">|</span>
+              <button
+                onClick={() => setTitlePref(titlePref === 'ROMAJI' ? 'ENGLISH' : 'ROMAJI')}
+                className="rounded px-2 py-0.5 text-indigo-300 hover:bg-zinc-800"
+                title="Preferencia de títulos: Romaji vs English (ADR-009)"
+              >
+                {titlePref === 'ROMAJI' ? 'Romaji' : 'EN Title'}
+              </button>
+            </div>
             {mockMode && (
               <div className="relative">
                 <button
