@@ -54,6 +54,7 @@ class TrackerPersistenceAdapterTest {
         when(entryJpaRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(
                 userId, WatchStatus.WATCHING, PageRequest.of(0, 20)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
+        when(entryJpaRepository.findAllByUserId(userId)).thenReturn(List.of(entity));
 
         assertThat(adapter.existsByUserIdAndAnimeId(userId, animeId)).isTrue();
         AnimeEntry loaded = adapter.findByUserIdAndAnimeId(userId, animeId).orElseThrow();
@@ -61,6 +62,7 @@ class TrackerPersistenceAdapterTest {
         assertThat(adapter.save(loaded).getScore()).isEqualTo(8);
         assertThat(adapter.findByUserId(userId, null, 0, 20).content()).hasSize(1);
         assertThat(adapter.findByUserId(userId, WatchStatus.WATCHING, 0, 20).content()).hasSize(1);
+        assertThat(adapter.findAllByUserId(userId)).hasSize(1);
 
         adapter.deleteByUserIdAndAnimeId(userId, animeId);
         verify(entryJpaRepository).deleteByUserIdAndAnimeId(userId, animeId);

@@ -18,11 +18,15 @@ import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.CatalogStatus;
 import com.amane.domain.model.ProgressMode;
 import com.amane.domain.model.User;
+import com.amane.domain.model.Visibility;
 import com.amane.domain.model.WatchStatus;
 import com.amane.domain.port.in.auth.AuthenticateUserUseCase;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.TrackedAnimeEntry;
 import com.amane.domain.port.in.tracker.DeleteAnimeEntryUseCase;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.PublicUserProfileView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.UserTrackerStatsView;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase.AnimeEntryPageResult;
 import com.amane.domain.port.in.tracker.ManageRewatchUseCase;
@@ -31,6 +35,7 @@ import com.amane.domain.port.out.ClockPort;
 import com.amane.infrastructure.adapter.in.web.exception.GlobalExceptionHandler;
 import com.amane.infrastructure.adapter.in.web.security.ProblemDetailSecurityHandler;
 import com.amane.infrastructure.config.SecurityConfig;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -67,6 +72,9 @@ class TrackerControllerTest {
 
     @MockitoBean
     private GetUserAnimeListUseCase getUserAnimeListUseCase;
+
+    @MockitoBean
+    private GetPublicUserProfileUseCase getPublicUserProfileUseCase;
 
     @MockitoBean
     private AuthenticateUserUseCase authenticateUserUseCase;
@@ -117,6 +125,14 @@ class TrackerControllerTest {
                 .thenReturn(new AnimeEntryPageResult(List.of(trackedWithNotes), 0, 20, 1, 1));
         when(getUserAnimeListUseCase.getUserList(userId, "Ren01", null, 0, 20))
                 .thenReturn(new AnimeEntryPageResult(List.of(trackedMaskedNotes), 0, 20, 1, 1));
+        when(getPublicUserProfileUseCase.getPublicProfile(userId, "Ren01"))
+                .thenReturn(new PublicUserProfileView(
+                        "Ren01",
+                        "Sci-fi fan",
+                        Visibility.PUBLIC,
+                        NOW,
+                        new UserTrackerStatsView(3, 1, 1, 1, 22, 1, new BigDecimal("8.50"))
+                ));
 
         mockMvc.perform(post("/api/v1/me/list")
                         .with(verifiedJwt())
@@ -146,6 +162,13 @@ class TrackerControllerTest {
         mockMvc.perform(get("/api/v1/me/list").with(verifiedJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].notes").value("Private note"));
+
+        // Public user profile endpoint
+        mockMvc.perform(get("/api/v1/users/Ren01").with(verifiedJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("Ren01"))
+                .andExpect(jsonPath("$.stats.totalEntries").value(3))
+                .andExpect(jsonPath("$.stats.meanScore").value(8.5));
 
         // RN-025: notes masked to null when viewer lacks permission
         mockMvc.perform(get("/api/v1/users/Ren01/list").with(verifiedJwt()))

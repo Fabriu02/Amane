@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, RotateCcw, StickyNote, Trash2, XCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { AnimeEntryResponse, WatchStatus } from '../api/types';
+import { CoverImage } from '../components/CoverImage';
+import { useI18n } from '../i18n/I18nContext';
 
 const TABS: Array<{ value: '' | WatchStatus; label: string }> = [
   { value: '', label: 'Todos' },
@@ -14,8 +16,106 @@ const TABS: Array<{ value: '' | WatchStatus; label: string }> = [
   { value: 'DROPPED', label: 'Abandonado' },
 ];
 
+const STATUS_LABELS: Record<WatchStatus, string> = {
+  WATCHING: 'Viendo',
+  PLANNING: 'Planificado',
+  COMPLETED: 'Completado',
+  ON_HOLD: 'Pausado',
+  DROPPED: 'Abandonado',
+};
+
+function EpisodeProgressControl({
+  episodesWatched,
+  totalEpisodes,
+  onDecrement,
+  onIncrement,
+  onSet,
+}: {
+  episodesWatched: number;
+  totalEpisodes: number | null;
+  onDecrement: () => void;
+  onIncrement: () => void;
+  onSet: (targetEpisode: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(episodesWatched));
+
+  useEffect(() => {
+    setDraft(String(episodesWatched));
+  }, [episodesWatched]);
+
+  function commit() {
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      setDraft(String(episodesWatched));
+      return;
+    }
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isNaN(parsed) || parsed < 0) {
+      setDraft(String(episodesWatched));
+      return;
+    }
+    const clamped = totalEpisodes !== null ? Math.min(parsed, totalEpisodes) : parsed;
+    setDraft(String(clamped));
+    if (clamped !== episodesWatched) {
+      onSet(clamped);
+    }
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      e.currentTarget.blur();
+    } else if (e.key === 'Escape') {
+      setDraft(String(episodesWatched));
+      e.currentTarget.blur();
+    }
+  }
+
+  return (
+    <div
+      className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950"
+      title="Podés usar - / + o escribir directamente el número de episodios vistos y presionar Enter"
+    >
+      <button
+        type="button"
+        onClick={onDecrement}
+        disabled={episodesWatched <= 0}
+        className="px-2 py-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
+        title="Restar 1 episodio (-1)"
+      >
+        <Minus className="h-3.5 w-3.5" />
+      </button>
+
+      <div className="flex items-center gap-1 border-x border-zinc-800 px-2 py-1 font-mono text-xs">
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label="Episodios vistos"
+          value={draft}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+          onBlur={commit}
+          onKeyDown={handleKeyDown}
+          className="w-11 rounded bg-zinc-900/90 px-1 py-0.5 text-center font-mono text-xs font-semibold text-white focus:bg-indigo-950/70 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+        />
+        <span className="text-zinc-500">/ {totalEpisodes ?? '∞'}</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={onIncrement}
+        disabled={totalEpisodes !== null && episodesWatched >= totalEpisodes}
+        className="px-2 py-1.5 text-indigo-300 hover:bg-indigo-600 hover:text-white disabled:opacity-30"
+        title="Sumar 1 episodio (+1)"
+      >
+        <Plus className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
 export function MyListPage() {
   const queryClient = useQueryClient();
+  const { formatTitle } = useI18n();
   const [statusFilter, setStatusFilter] = useState<'' | WatchStatus>('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
@@ -28,6 +128,8 @@ export function MyListPage() {
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['my-list'] });
+    await queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+    await queryClient.invalidateQueries({ queryKey: ['user-list'] });
     await queryClient.invalidateQueries({ queryKey: ['discovery'] });
   }
 
@@ -42,7 +144,7 @@ export function MyListPage() {
   }
 
   function handleDelete(entry: AnimeEntryResponse) {
-    if (!window.confirm(`¿Eliminar "${entry.anime.canonicalTitle}" de tu lista personal? (RN-026)`)) {
+    if (!window.confirm(`¿Eliminar "${formatTitle(entry.anime)}" de tu lista personal? (RN-026)`)) {
       return;
     }
     void runAction(() => api.deleteEntry(entry.anime.id));
@@ -54,7 +156,7 @@ export function MyListPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Mi Lista</h1>
           <p className="text-xs text-zinc-400">
-            Control rápido de episodios (+1 / -1), calificaciones y rewatches sin distracciones.
+            Ingresá directamente la cantidad de episodios vistos o usá +1 / -1, calificaciones y rewatches.
           </p>
         </div>
         <Link
@@ -96,8 +198,10 @@ export function MyListPage() {
         <div className="space-y-3">
           {data.content.map((entry) => {
             const total = entry.anime.totalEpisodes;
-            const canRewatch = entry.status === 'COMPLETED' && total !== null && entry.anime.airingStatus === 'FINISHED';
+            const canComplete = total !== null && entry.anime.airingStatus === 'FINISHED';
+            const canRewatch = entry.status === 'COMPLETED' && canComplete;
             const pct = total ? Math.min(100, Math.round((entry.episodesWatched / total) * 100)) : null;
+            const shownTitle = formatTitle(entry.anime);
 
             return (
               <div
@@ -107,13 +211,7 @@ export function MyListPage() {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3.5">
                     <Link to={`/anime/${entry.anime.id}`} className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-zinc-800">
-                      {entry.anime.coverImageUrl && (
-                        <img
-                          src={entry.anime.coverImageUrl}
-                          alt={entry.anime.canonicalTitle}
-                          className="h-full w-full object-cover"
-                        />
-                      )}
+                      <CoverImage src={entry.anime.coverImageUrl} title={shownTitle} compact />
                     </Link>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -121,10 +219,10 @@ export function MyListPage() {
                           to={`/anime/${entry.anime.id}`}
                           className="text-sm font-semibold text-white hover:text-indigo-300"
                         >
-                          {entry.anime.canonicalTitle}
+                          {shownTitle}
                         </Link>
                         <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                          {entry.status}
+                          {STATUS_LABELS[entry.status]}
                         </span>
                         {entry.rewatchActive && (
                           <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
@@ -138,39 +236,45 @@ export function MyListPage() {
                         )}
                       </div>
 
-                      <div className="mt-1.5 flex items-center gap-3">
-                        <span className="font-mono text-xs text-zinc-300">
-                          {entry.episodesWatched} / {total ?? '∞'} eps
-                        </span>
-                        {pct !== null && (
-                          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-zinc-800">
+                      {pct !== null && (
+                        <div className="mt-2 flex items-center gap-2.5">
+                          <div className="h-1.5 w-36 overflow-hidden rounded-full bg-zinc-800">
                             <div className="h-full rounded-full bg-indigo-500" style={{ width: `${pct}%` }} />
                           </div>
-                        )}
-                      </div>
+                          <span className="text-[11px] text-zinc-500">{pct}%</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Quick controls */}
+                  {/* Quick controls: inline numeric episode input (MAL style) + status + score */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950">
-                      <button
-                        onClick={() => void runAction(() => api.updateProgress(entry.anime.id, 'DECREMENT'))}
-                        disabled={entry.episodesWatched <= 0}
-                        className="px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"
-                        title="Restar 1 episodio (-1)"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        onClick={() => void runAction(() => api.updateProgress(entry.anime.id, 'INCREMENT'))}
-                        disabled={total !== null && entry.episodesWatched >= total}
-                        className="border-l border-zinc-700 px-2.5 py-1.5 text-indigo-300 hover:bg-indigo-600 hover:text-white disabled:opacity-30"
-                        title="Sumar 1 episodio (+1)"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <EpisodeProgressControl
+                      episodesWatched={entry.episodesWatched}
+                      totalEpisodes={total}
+                      onDecrement={() => void runAction(() => api.updateProgress(entry.anime.id, 'DECREMENT'))}
+                      onIncrement={() => void runAction(() => api.updateProgress(entry.anime.id, 'INCREMENT'))}
+                      onSet={(target) => void runAction(() => api.updateProgress(entry.anime.id, 'SET', target))}
+                    />
+
+                    <select
+                      aria-label="Estado"
+                      value={entry.status}
+                      onChange={(e) =>
+                        void runAction(() =>
+                          api.updateEntry(entry.anime.id, { status: e.target.value as WatchStatus }),
+                        )
+                      }
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-200"
+                    >
+                      <option value="WATCHING">Viendo</option>
+                      <option value="PLANNING">Planificado</option>
+                      <option value="COMPLETED" disabled={!canComplete}>
+                        Completado
+                      </option>
+                      <option value="ON_HOLD">Pausado</option>
+                      <option value="DROPPED">Abandonado</option>
+                    </select>
 
                     <select
                       aria-label="Nota"

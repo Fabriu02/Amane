@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.amane.domain.exception.ConflictException;
+import com.amane.domain.exception.ResourceNotFoundException;
 import com.amane.domain.model.AiringStatus;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeEntry;
@@ -20,6 +21,7 @@ import com.amane.domain.model.Visibility;
 import com.amane.domain.model.WatchStatus;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.AddAnimeCommand;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.TrackedAnimeEntry;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.PublicUserProfileView;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase.AnimeEntryPageResult;
 import com.amane.domain.port.in.tracker.UpdateEpisodeProgressUseCase.UpdateEntryCommand;
 import com.amane.domain.port.out.AnimeEntryRepositoryPort;
@@ -162,6 +164,57 @@ class TrackerServiceTest {
 
         service.deleteEntry(userId, animeId);
         verify(entryRepositoryPort).deleteByUserIdAndAnimeId(userId, animeId);
+    }
+
+    @Test
+    void getPublicProfileAggregatesStatsRespectsPrivacyAndSilentBlocks() {
+        UUID ownerId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        Anime anime1 = sampleAnime(UUID.randomUUID(), 12);
+        Anime anime2 = sampleAnime(UUID.randomUUID(), 24);
+        Anime anime3 = sampleAnime(UUID.randomUUID(), 12);
+
+        AnimeEntry completedEntry = AnimeEntry.create(
+                UUID.randomUUID(), ownerId, anime1, WatchStatus.COMPLETED, 9, null, NOW
+        );
+        AnimeEntry watchingEntry = AnimeEntry.create(
+                UUID.randomUUID(), ownerId, anime2, WatchStatus.WATCHING, 8, null, NOW
+        );
+        watchingEntry.applyProgress(anime2, ProgressMode.SET, 10, NOW);
+        AnimeEntry planningEntry = AnimeEntry.create(
+                UUID.randomUUID(), ownerId, anime3, WatchStatus.PLANNING, null, null, NOW
+        );
+
+        User owner = User.createPendingOnboarding(ownerId, "ren@example.com", NOW);
+        owner.completeOnboarding("Ren01");
+        owner.updateProfile(true, "Sci-fi fan", Visibility.PUBLIC, Visibility.PRIVATE);
+
+        when(userRepositoryPort.findByUsernameIgnoreCase("Ren01")).thenReturn(Optional.of(owner));
+        when(socialRelationLookupPort.isBlockedInEitherDirection(viewerId, ownerId)).thenReturn(false);
+        when(entryRepositoryPort.findAllByUserId(ownerId))
+                .thenReturn(List.of(completedEntry, watchingEntry, planningEntry));
+
+        PublicUserProfileView publicProfile = service.getPublicProfile(viewerId, "Ren01");
+        assertThat(publicProfile.username()).isEqualTo("Ren01");
+        assertThat(publicProfile.bio()).isEqualTo("Sci-fi fan");
+        assertThat(publicProfile.stats().totalEntries()).isEqualTo(3);
+        assertThat(publicProfile.stats().completedCount()).isEqualTo(1);
+        assertThat(publicProfile.stats().watchingCount()).isEqualTo(1);
+        assertThat(publicProfile.stats().planningCount()).isEqualTo(1);
+        assertThat(publicProfile.stats().totalEpisodesWatched()).isEqualTo(22);
+        assertThat(publicProfile.stats().meanScore()).isEqualByComparingTo("8.50");
+
+        // PRIVATE list hides stats from non-owner (RN-024)
+        owner.updateProfile(false, null, Visibility.PRIVATE, Visibility.PRIVATE);
+        PublicUserProfileView privateProfile = service.getPublicProfile(viewerId, "Ren01");
+        assertThat(privateProfile.stats().totalEntries()).isZero();
+        assertThat(privateProfile.stats().meanScore()).isNull();
+
+        // Blocked user gets silent 404 (RN-031)
+        when(socialRelationLookupPort.isBlockedInEitherDirection(viewerId, ownerId)).thenReturn(true);
+        assertThatThrownBy(() -> service.getPublicProfile(viewerId, "Ren01"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "USER_NOT_FOUND");
     }
 
     private Anime sampleAnime(UUID id, int totalEpisodes) {

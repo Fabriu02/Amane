@@ -41,6 +41,24 @@ export interface CurrentUserProfile {
   scheduledDeletionAt: string | null;
 }
 
+export interface UserTrackerStats {
+  totalEntries: number;
+  watchingCount: number;
+  completedCount: number;
+  planningCount: number;
+  totalEpisodesWatched: number;
+  totalRewatches: number;
+  meanScore: number | null;
+}
+
+export interface PublicUserProfile {
+  username: string;
+  bio: string | null;
+  listVisibility: Visibility;
+  createdAt: string;
+  stats: UserTrackerStats;
+}
+
 export interface NotificationPreferences {
   emailRecommendations: boolean;
   emailFriendRequests: boolean;

@@ -43,4 +43,24 @@ describe('Amane Interactive Mockup API', () => {
     const enDiscovery = await mockApi.getDiscovery('en');
     expect(enDiscovery.items[0].explanation).toMatch(/Suggested/i);
   });
+
+  it('supports direct numeric episode SET mode and public/private user profile views (RN-024..027)', async () => {
+    const steinsGateId = '01940000-0000-7000-8000-000000000002';
+    const setMidway = await mockApi.updateProgress(steinsGateId, 'SET', 14);
+    expect(setMidway.episodesWatched).toBe(14);
+    expect(setMidway.status).toBe('WATCHING');
+
+    const setComplete = await mockApi.updateProgress(steinsGateId, 'SET', 24);
+    expect(setComplete.episodesWatched).toBe(24);
+    expect(setComplete.status).toBe('COMPLETED');
+
+    const renProfile = await mockApi.getUserProfile('Ren01');
+    expect(renProfile.username).toBe('Ren01');
+    expect(renProfile.stats.totalEntries).toBe(3);
+
+    // Kaito99 is FRIENDS_ONLY and not accepted yet -> stats zeroed & list 403 LIST_PRIVATE
+    const kaitoProfile = await mockApi.getUserProfile('Kaito99');
+    expect(kaitoProfile.stats.totalEntries).toBe(0);
+    await expect(mockApi.getUserList('Kaito99')).rejects.toThrow(/RN-024/);
+  });
 });

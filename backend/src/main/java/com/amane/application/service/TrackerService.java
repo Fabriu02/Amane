@@ -2,14 +2,17 @@ package com.amane.application.service;
 
 import com.amane.domain.exception.ConflictException;
 import com.amane.domain.exception.ResourceNotFoundException;
+import com.amane.domain.model.AccountStatus;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeEntry;
 import com.amane.domain.model.ProgressMode;
 import com.amane.domain.model.User;
+import com.amane.domain.model.Visibility;
 import com.amane.domain.model.WatchStatus;
 import com.amane.domain.policy.PrivacyPolicy;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase;
 import com.amane.domain.port.in.tracker.DeleteAnimeEntryUseCase;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase;
 import com.amane.domain.port.in.tracker.ManageRewatchUseCase;
 import com.amane.domain.port.in.tracker.UpdateEpisodeProgressUseCase;
@@ -20,6 +23,8 @@ import com.amane.domain.port.out.ClockPort;
 import com.amane.domain.port.out.IdGeneratorPort;
 import com.amane.domain.port.out.SocialRelationLookupPort;
 import com.amane.domain.port.out.UserRepositoryPort;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -38,7 +43,8 @@ public class TrackerService implements
         UpdateEpisodeProgressUseCase,
         ManageRewatchUseCase,
         DeleteAnimeEntryUseCase,
-        GetUserAnimeListUseCase {
+        GetUserAnimeListUseCase,
+        GetPublicUserProfileUseCase {
 
     private static final int MAX_OPTIMISTIC_LOCK_RETRIES = 2;
 
@@ -174,6 +180,72 @@ public class TrackerService implements
 
         boolean includeNotes = privacyPolicy.evaluateListAndNotesAccess(viewerId, owner, blocked, friends);
         return loadEntriesPage(owner.getId(), status, page, size, includeNotes);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicUserProfileView getPublicProfile(UUID viewerId, String targetUsername) {
+        User owner = userRepositoryPort.findByUsernameIgnoreCase(targetUsername).orElse(null);
+        boolean blocked = owner != null
+                && !viewerId.equals(owner.getId())
+                && socialRelationLookupPort.isBlockedInEitherDirection(viewerId, owner.getId());
+        if (owner == null || owner.getAccountStatus() != AccountStatus.ACTIVE || blocked) {
+            throw new ResourceNotFoundException("USER_NOT_FOUND", "User not found.");
+        }
+
+        boolean canViewStats = viewerId.equals(owner.getId())
+                || owner.getListVisibility() == Visibility.PUBLIC
+                || (owner.getListVisibility() == Visibility.FRIENDS_ONLY
+                        && socialRelationLookupPort.areAcceptedFriends(viewerId, owner.getId()));
+
+        UserTrackerStatsView stats = canViewStats
+                ? computeTrackerStats(entryRepositoryPort.findAllByUserId(owner.getId()))
+                : UserTrackerStatsView.empty();
+
+        return new PublicUserProfileView(
+                owner.getUsername(),
+                owner.getBio(),
+                owner.getListVisibility(),
+                owner.getCreatedAt(),
+                stats
+        );
+    }
+
+    private UserTrackerStatsView computeTrackerStats(List<AnimeEntry> entries) {
+        int watching = 0;
+        int completed = 0;
+        int planning = 0;
+        int episodes = 0;
+        int rewatches = 0;
+        long scoreSum = 0L;
+        int scoredCount = 0;
+        for (AnimeEntry entry : entries) {
+            switch (entry.getStatus()) {
+                case WATCHING -> watching++;
+                case COMPLETED -> completed++;
+                case PLANNING -> planning++;
+                default -> {
+                }
+            }
+            episodes += entry.getEpisodesWatched();
+            rewatches += entry.getRewatchCount();
+            if (entry.getScore() != null) {
+                scoreSum += entry.getScore();
+                scoredCount++;
+            }
+        }
+        BigDecimal meanScore = scoredCount == 0
+                ? null
+                : BigDecimal.valueOf(scoreSum).divide(BigDecimal.valueOf(scoredCount), 2, RoundingMode.HALF_UP);
+        return new UserTrackerStatsView(
+                entries.size(),
+                watching,
+                completed,
+                planning,
+                episodes,
+                rewatches,
+                meanScore
+        );
     }
 
     private <T> T executeWithOptimisticLockRetry(Supplier<T> action) {

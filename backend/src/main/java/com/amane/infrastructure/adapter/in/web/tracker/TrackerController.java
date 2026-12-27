@@ -5,6 +5,7 @@ import com.amane.domain.port.in.tracker.AddAnimeToListUseCase;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.AddAnimeCommand;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.TrackedAnimeEntry;
 import com.amane.domain.port.in.tracker.DeleteAnimeEntryUseCase;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase;
 import com.amane.domain.port.in.tracker.ManageRewatchUseCase;
 import com.amane.domain.port.in.tracker.UpdateEpisodeProgressUseCase;
@@ -13,6 +14,7 @@ import com.amane.infrastructure.adapter.in.web.security.AuthenticatedUser;
 import com.amane.infrastructure.adapter.in.web.tracker.TrackerDtos.AddAnimeEntryRequest;
 import com.amane.infrastructure.adapter.in.web.tracker.TrackerDtos.AnimeEntryPageResponse;
 import com.amane.infrastructure.adapter.in.web.tracker.TrackerDtos.AnimeEntryResponse;
+import com.amane.infrastructure.adapter.in.web.tracker.TrackerDtos.PublicUserProfileResponse;
 import com.amane.infrastructure.adapter.in.web.tracker.TrackerDtos.UpdateAnimeEntryRequest;
 import com.amane.infrastructure.adapter.in.web.tracker.TrackerDtos.UpdateProgressRequest;
 import jakarta.validation.Valid;
@@ -45,19 +47,22 @@ public class TrackerController {
     private final ManageRewatchUseCase manageRewatchUseCase;
     private final DeleteAnimeEntryUseCase deleteAnimeEntryUseCase;
     private final GetUserAnimeListUseCase getUserAnimeListUseCase;
+    private final GetPublicUserProfileUseCase getPublicUserProfileUseCase;
 
     public TrackerController(
             AddAnimeToListUseCase addAnimeToListUseCase,
             UpdateEpisodeProgressUseCase updateEpisodeProgressUseCase,
             ManageRewatchUseCase manageRewatchUseCase,
             DeleteAnimeEntryUseCase deleteAnimeEntryUseCase,
-            GetUserAnimeListUseCase getUserAnimeListUseCase
+            GetUserAnimeListUseCase getUserAnimeListUseCase,
+            GetPublicUserProfileUseCase getPublicUserProfileUseCase
     ) {
         this.addAnimeToListUseCase = addAnimeToListUseCase;
         this.updateEpisodeProgressUseCase = updateEpisodeProgressUseCase;
         this.manageRewatchUseCase = manageRewatchUseCase;
         this.deleteAnimeEntryUseCase = deleteAnimeEntryUseCase;
         this.getUserAnimeListUseCase = getUserAnimeListUseCase;
+        this.getPublicUserProfileUseCase = getPublicUserProfileUseCase;
     }
 
     @GetMapping("/me/list")
@@ -144,6 +149,16 @@ public class TrackerController {
     ) {
         TrackedAnimeEntry updated = manageRewatchUseCase.cancelRewatch(currentUser.userId(), animeId);
         return ResponseEntity.ok(AnimeEntryResponse.from(updated));
+    }
+
+    @GetMapping("/users/{username}")
+    public ResponseEntity<PublicUserProfileResponse> getPublicUserProfile(
+            @RequestAttribute(AuthenticatedUser.REQUEST_ATTRIBUTE) AuthenticatedUser currentUser,
+            @PathVariable @Pattern(regexp = "^[a-zA-Z0-9]{3,20}$") String username
+    ) {
+        return ResponseEntity.ok(PublicUserProfileResponse.from(
+                getPublicUserProfileUseCase.getPublicProfile(currentUser.userId(), username)
+        ));
     }
 
     @GetMapping("/users/{username}/list")

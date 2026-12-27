@@ -4,9 +4,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { RecommendationDirection } from '../api/types';
+import { CoverImage } from '../components/CoverImage';
+import { useI18n } from '../i18n/I18nContext';
 
 export function InboxPage() {
   const queryClient = useQueryClient();
+  const { formatTitle } = useI18n();
   const [direction, setDirection] = useState<RecommendationDirection>('RECEIVED');
 
   const { data, isLoading } = useQuery({
@@ -65,9 +68,7 @@ export function InboxPage() {
             >
               <div className="flex items-start gap-3.5">
                 <Link to={`/anime/${rec.anime.id}`} className="h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-800">
-                  {rec.anime.coverImageUrl && (
-                    <img src={rec.anime.coverImageUrl} alt={rec.anime.canonicalTitle} className="h-full w-full object-cover" />
-                  )}
+                  <CoverImage src={rec.anime.coverImageUrl} title={formatTitle(rec.anime)} compact />
                 </Link>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -75,16 +76,38 @@ export function InboxPage() {
                       to={`/anime/${rec.anime.id}`}
                       className="text-sm font-semibold text-white hover:text-indigo-300"
                     >
-                      {rec.anime.canonicalTitle}
+                      {formatTitle(rec.anime)}
                     </Link>
                     <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
                       {rec.status}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-zinc-400">
-                    {direction === 'RECEIVED'
-                      ? `De @${rec.senderUsername ?? 'usuario eliminado'}`
-                      : `Para @${rec.recipientUsername}`}{' '}
+                    {direction === 'RECEIVED' ? (
+                      rec.senderUsername ? (
+                        <>
+                          De{' '}
+                          <Link
+                            to={`/users/${rec.senderUsername}`}
+                            className="font-medium text-indigo-300 hover:underline"
+                          >
+                            @{rec.senderUsername}
+                          </Link>
+                        </>
+                      ) : (
+                        'De @usuario eliminado'
+                      )
+                    ) : (
+                      <>
+                        Para{' '}
+                        <Link
+                          to={`/users/${rec.recipientUsername}`}
+                          className="font-medium text-indigo-300 hover:underline"
+                        >
+                          @{rec.recipientUsername}
+                        </Link>
+                      </>
+                    )}{' '}
                     · {new Date(rec.sentAt).toLocaleString()}
                   </p>
                   <p className="mt-2 rounded-lg bg-zinc-950/70 px-3 py-2 text-sm italic text-zinc-200">

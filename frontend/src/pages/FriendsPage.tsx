@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Check, UserMinus, UserPlus, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { FriendshipFilter } from '../api/types';
 
@@ -155,7 +156,12 @@ export function FriendsPage() {
                 className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3"
               >
                 <div>
-                  <p className="text-sm font-semibold text-white">@{f.friendUsername}</p>
+                  <Link
+                    to={`/users/${f.friendUsername}`}
+                    className="text-sm font-semibold text-white hover:text-indigo-300 hover:underline"
+                  >
+                    @{f.friendUsername}
+                  </Link>
                   <p className="text-xs text-zinc-500">{new Date(f.createdAt).toLocaleDateString()}</p>
                 </div>
                 <div className="flex items-center gap-2">

@@ -21,6 +21,8 @@ public interface AnimeEntryRepositoryPort {
 
     EntryPage findByUserId(UUID userId, WatchStatus status, int page, int size);
 
+    List<AnimeEntry> findAllByUserId(UUID userId);
+
     record EntryPage(
             List<AnimeEntry> content,
             long totalElements,

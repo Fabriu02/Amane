@@ -18,6 +18,8 @@ public interface AnimeEntryJpaRepository extends JpaRepository<AnimeEntryJpaEnti
 
     Page<AnimeEntryJpaEntity> findByUserIdOrderByUpdatedAtDesc(UUID userId, Pageable pageable);
 
+    java.util.List<AnimeEntryJpaEntity> findAllByUserId(UUID userId);
+
     Page<AnimeEntryJpaEntity> findByUserIdAndStatusOrderByUpdatedAtDesc(
             UUID userId,
             WatchStatus status,

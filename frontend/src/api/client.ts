@@ -18,6 +18,7 @@ import type {
   NotificationPreferences,
   ProblemDetail,
   ProgressMode,
+  PublicUserProfile,
   RecommendationDirection,
   RecommendationPage,
   RecommendationResponse,
@@ -194,10 +195,15 @@ export const api = {
       ? mockApi.deleteEntry(animeId)
       : request<void>(`/me/list/${animeId}`, { method: 'DELETE' }),
 
+  getUserProfile: (username: string) =>
+    isMockMode()
+      ? mockApi.getUserProfile(username)
+      : request<PublicUserProfile>(`/users/${encodeURIComponent(username)}`),
+
   getUserList: (username: string, status?: WatchStatus) => {
     const qs = status ? `?status=${status}&size=50` : '?size=50';
     return isMockMode()
-      ? mockApi.getMyList(status)
+      ? mockApi.getUserList(username, status)
       : request<AnimeEntryPage>(`/users/${encodeURIComponent(username)}/list${qs}`);
   },
 

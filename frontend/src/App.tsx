@@ -14,6 +14,7 @@ import { NewsPage } from './pages/NewsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { PendingDeletionPage } from './pages/PendingDeletionPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const queryClient = new QueryClient({
@@ -68,6 +69,8 @@ function AppRoutes() {
         <Route path="/news" element={isActive ? <NewsPage /> : <Navigate to="/" replace />} />
         <Route path="/friends" element={isActive ? <FriendsPage /> : <Navigate to="/" replace />} />
         <Route path="/notifications" element={isActive ? <NotificationsPage /> : <Navigate to="/" replace />} />
+        <Route path="/profile" element={isActive ? <ProfilePage /> : <Navigate to="/" replace />} />
+        <Route path="/users/:username" element={isActive ? <ProfilePage /> : <Navigate to="/" replace />} />
         <Route path="/settings" element={isActive ? <SettingsPage /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

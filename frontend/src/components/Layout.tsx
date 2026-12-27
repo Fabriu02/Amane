@@ -10,6 +10,7 @@ import {
   Newspaper,
   Settings,
   Sparkles,
+  User,
   Users,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -171,11 +172,19 @@ export function Layout({ children }: { children: ReactNode }) {
                   )}
                 </Link>
                 <Link
-                  to="/settings"
-                  className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-700"
+                  to="/profile"
+                  className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-indigo-500/60 hover:text-white"
+                  title={t.profile}
                 >
-                  <Settings className="h-3.5 w-3.5 text-zinc-400" />
+                  <User className="h-3.5 w-3.5 text-indigo-400" />
                   <span>@{user.username}</span>
+                </Link>
+                <Link
+                  to="/settings"
+                  className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  title="Ajustes y privacidad"
+                >
+                  <Settings className="h-4 w-4" />
                 </Link>
                 <button
                   onClick={() => void logout()}

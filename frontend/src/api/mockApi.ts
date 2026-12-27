@@ -20,6 +20,7 @@ import type {
   NotificationPage,
   NotificationPreferences,
   ProgressMode,
+  PublicUserProfile,
   RecommendationDirection,
   RecommendationPage,
   RecommendationResponse,
@@ -27,6 +28,7 @@ import type {
   SeasonalFeedResponse,
   SequelAlertPage,
   UserDataExport,
+  UserTrackerStats,
   Visibility,
   WatchStatus,
 } from './types';
@@ -58,7 +60,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'FALL',
     seasonYear: 2023,
     startDate: '2023-09-29',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-gHSraOSa0nBG.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx154587-qQTzQnEJJ3oB.jpg',
     globalScore: 9.1,
     amaneScore: 9.35,
     amaneScoreCount: 38,
@@ -77,7 +79,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
         airingStatus: 'NOT_YET_AIRED',
         season: 'WINTER',
         seasonYear: 2026,
-        coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx182255-tF3yC9Q9y59U.jpg',
+        coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx182255-butzrqd4I0aC.jpg',
         globalScore: null,
       },
     ],
@@ -93,7 +95,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'SPRING',
     seasonYear: 2011,
     startDate: '2011-04-06',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkCdT.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx9253-tIUXF2gfU8Sg.jpg',
     globalScore: 9.0,
     amaneScore: 9.2,
     amaneScoreCount: 29,
@@ -114,7 +116,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'FALL',
     seasonYear: 1999,
     startDate: '1999-10-20',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx21-YCDoj1pAxFnT.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx21-ELSYx3yMPcKM.jpg',
     globalScore: 8.8,
     genres: ['Action', 'Adventure', 'Fantasy'],
     studios: ['Toei Animation'],
@@ -133,7 +135,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'FALL',
     seasonYear: 2020,
     startDate: '2020-10-16',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx112151-1t4f0j92S4oY.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx112151-1qlQwPB1RrJe.png',
     globalScore: 8.5,
     amaneScore: 8.45,
     amaneScoreCount: 7,
@@ -154,7 +156,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'WINTER',
     seasonYear: 2006,
     startDate: '2006-02-25',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx790-d7e6w8fN9X4w.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx790-YTUCvBKX8ZWK.jpg',
     globalScore: 7.9,
     genres: ['Sci-Fi', 'Thriller', 'Mystery'],
     studios: ['Manglobe'],
@@ -172,7 +174,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'FALL',
     seasonYear: 2024,
     startDate: '2024-10-04',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx171018-2ldCj6FJ2e7L.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx171018-60q1B6GK2Ghb.jpg',
     globalScore: 8.6,
     genres: ['Action', 'Comedy', 'Sci-Fi'],
     studios: ['Science SARU'],
@@ -190,7 +192,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'FALL',
     seasonYear: 2022,
     startDate: '2022-09-13',
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx120377-pAYQ3yFqzic2.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx120377-ayZPoxiWt4Li.jpg',
     globalScore: 8.6,
     genres: ['Action', 'Sci-Fi', 'Drama'],
     studios: ['Studio Trigger'],
@@ -208,7 +210,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
     season: 'WINTER',
     seasonYear: 2026,
     startDate: null,
-    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx182255-tF3yC9Q9y59U.jpg',
+    coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx182255-butzrqd4I0aC.jpg',
     globalScore: null,
     genres: ['Adventure', 'Drama', 'Fantasy'],
     studios: ['Madhouse'],
@@ -305,6 +307,133 @@ let mockFriendships: Array<FriendshipResponse & { direction?: 'INCOMING' | 'OUTG
 ];
 
 let mockBlocks: BlockedUserResponse[] = [];
+
+const MOCK_OTHER_USERS: Array<{
+  username: string;
+  bio: string | null;
+  listVisibility: Visibility;
+  notesVisibility: Visibility;
+  createdAt: string;
+  entries: AnimeEntryResponse[];
+}> = [
+  {
+    username: 'Ren01',
+    bio: 'Fanático del Sci-Fi psicológico, cyberpunk y thrillers de viajes en el tiempo.',
+    listVisibility: 'PUBLIC',
+    notesVisibility: 'FRIENDS_ONLY',
+    createdAt: '2026-10-12T10:00:00Z',
+    entries: [
+      {
+        id: 'ren-entry-1',
+        anime: MOCK_ANIMES[4],
+        status: 'COMPLETED',
+        episodesWatched: 23,
+        rewatchCount: 2,
+        rewatchActive: false,
+        score: 10,
+        notes: 'Atmósfera cyberpunk filosófica inigualable.',
+        updatedAt: '2026-12-22T20:00:00Z',
+      },
+      {
+        id: 'ren-entry-2',
+        anime: MOCK_ANIMES[1],
+        status: 'COMPLETED',
+        episodesWatched: 24,
+        rewatchCount: 3,
+        rewatchActive: false,
+        score: 10,
+        notes: 'Cada rewatch revela detalles nuevos desde el episodio 1.',
+        updatedAt: '2026-12-15T19:00:00Z',
+      },
+      {
+        id: 'ren-entry-3',
+        anime: MOCK_ANIMES[5],
+        status: 'WATCHING',
+        episodesWatched: 8,
+        rewatchCount: 0,
+        rewatchActive: false,
+        score: 9,
+        notes: 'Science SARU en su mejor momento.',
+        updatedAt: '2026-12-26T17:00:00Z',
+      },
+    ],
+  },
+  {
+    username: 'Kaito99',
+    bio: 'Coleccionista de clásicos de acción y películas de animación.',
+    listVisibility: 'FRIENDS_ONLY',
+    notesVisibility: 'PRIVATE',
+    createdAt: '2026-11-20T16:00:00Z',
+    entries: [
+      {
+        id: 'kaito-entry-1',
+        anime: MOCK_ANIMES[6],
+        status: 'COMPLETED',
+        episodesWatched: 10,
+        rewatchCount: 1,
+        rewatchActive: false,
+        score: 9,
+        notes: 'Nota privada de Kaito.',
+        updatedAt: '2026-12-19T21:00:00Z',
+      },
+      {
+        id: 'kaito-entry-2',
+        anime: MOCK_ANIMES[2],
+        status: 'WATCHING',
+        episodesWatched: 1095,
+        rewatchCount: 0,
+        rewatchActive: false,
+        score: 9,
+        notes: null,
+        updatedAt: '2026-12-24T12:00:00Z',
+      },
+    ],
+  },
+];
+
+function emptyMockStats(): UserTrackerStats {
+  return {
+    totalEntries: 0,
+    watchingCount: 0,
+    completedCount: 0,
+    planningCount: 0,
+    totalEpisodesWatched: 0,
+    totalRewatches: 0,
+    meanScore: null,
+  };
+}
+
+function computeMockStats(entries: AnimeEntryResponse[]): UserTrackerStats {
+  let watchingCount = 0;
+  let completedCount = 0;
+  let planningCount = 0;
+  let totalEpisodesWatched = 0;
+  let totalRewatches = 0;
+  let scoreSum = 0;
+  let scoredCount = 0;
+
+  for (const entry of entries) {
+    if (entry.status === 'WATCHING') watchingCount++;
+    else if (entry.status === 'COMPLETED') completedCount++;
+    else if (entry.status === 'PLANNING') planningCount++;
+    totalEpisodesWatched += entry.episodesWatched;
+    totalRewatches += entry.rewatchCount;
+    if (entry.score !== null) {
+      scoreSum += entry.score;
+      scoredCount++;
+    }
+  }
+
+  return {
+    totalEntries: entries.length,
+    watchingCount,
+    completedCount,
+    planningCount,
+    totalEpisodesWatched,
+    totalRewatches,
+    meanScore: scoredCount === 0 ? null : Number((scoreSum / scoredCount).toFixed(2)),
+  };
+}
 
 let mockRecommendations: RecommendationResponse[] = [
   {
@@ -497,6 +626,65 @@ export const mockApi = {
 
   async getMyList(status?: WatchStatus): Promise<AnimeEntryPage> {
     const filtered = status ? mockEntries.filter((e) => e.status === status) : [...mockEntries];
+    return { content: filtered, page: 0, size: 50, totalElements: filtered.length, totalPages: 1 };
+  },
+
+  async getUserProfile(username: string): Promise<PublicUserProfile> {
+    if (mockBlocks.some((b) => b.username.toLowerCase() === username.toLowerCase())) {
+      throw new ApiError(404, 'USER_NOT_FOUND', 'Usuario no encontrado.');
+    }
+    if (mockProfile.username && username.toLowerCase() === mockProfile.username.toLowerCase()) {
+      return {
+        username: mockProfile.username,
+        bio: mockProfile.bio,
+        listVisibility: mockProfile.listVisibility,
+        createdAt: mockProfile.createdAt,
+        stats: computeMockStats(mockEntries),
+      };
+    }
+    const target = MOCK_OTHER_USERS.find((u) => u.username.toLowerCase() === username.toLowerCase());
+    if (!target) {
+      throw new ApiError(404, 'USER_NOT_FOUND', 'Usuario no encontrado.');
+    }
+    const areFriends = mockFriendships.some(
+      (f) => f.status === 'ACCEPTED' && f.friendUsername.toLowerCase() === target.username.toLowerCase(),
+    );
+    const canViewStats =
+      target.listVisibility === 'PUBLIC' || (target.listVisibility === 'FRIENDS_ONLY' && areFriends);
+    return {
+      username: target.username,
+      bio: target.bio,
+      listVisibility: target.listVisibility,
+      createdAt: target.createdAt,
+      stats: canViewStats ? computeMockStats(target.entries) : emptyMockStats(),
+    };
+  },
+
+  async getUserList(username: string, status?: WatchStatus): Promise<AnimeEntryPage> {
+    if (mockBlocks.some((b) => b.username.toLowerCase() === username.toLowerCase())) {
+      throw new ApiError(404, 'USER_NOT_FOUND', 'Usuario no encontrado.');
+    }
+    if (mockProfile.username && username.toLowerCase() === mockProfile.username.toLowerCase()) {
+      return mockApi.getMyList(status);
+    }
+    const target = MOCK_OTHER_USERS.find((u) => u.username.toLowerCase() === username.toLowerCase());
+    if (!target) {
+      throw new ApiError(404, 'USER_NOT_FOUND', 'Usuario no encontrado.');
+    }
+    const areFriends = mockFriendships.some(
+      (f) => f.status === 'ACCEPTED' && f.friendUsername.toLowerCase() === target.username.toLowerCase(),
+    );
+    const canAccessList =
+      target.listVisibility === 'PUBLIC' || (target.listVisibility === 'FRIENDS_ONLY' && areFriends);
+    if (!canAccessList) {
+      throw new ApiError(403, 'LIST_PRIVATE', 'La lista de este usuario no es accesible según su privacidad (RN-024).');
+    }
+    const includeNotes =
+      target.notesVisibility === 'PUBLIC' || (target.notesVisibility === 'FRIENDS_ONLY' && areFriends);
+    const filtered = (status ? target.entries.filter((e) => e.status === status) : target.entries).map((e) => ({
+      ...e,
+      notes: includeNotes ? e.notes : null,
+    }));
     return { content: filtered, page: 0, size: 50, totalElements: filtered.length, totalPages: 1 };
   },
 

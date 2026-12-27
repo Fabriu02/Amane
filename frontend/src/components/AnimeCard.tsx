@@ -2,6 +2,7 @@ import { Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { AnimeSummary } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
+import { CoverImage } from './CoverImage';
 
 export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: React.ReactNode }) {
   const { formatTitle } = useI18n();
@@ -9,16 +10,11 @@ export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: Rea
   return (
     <div className="group flex flex-col overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/50 transition hover:border-indigo-500/50">
       <Link to={`/anime/${anime.id}`} className="relative aspect-[3/4] w-full overflow-hidden bg-zinc-900">
-        {anime.coverImageUrl ? (
-          <img
-            src={anime.coverImageUrl}
-            alt={anime.canonicalTitle}
-            loading="lazy"
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-xs text-zinc-600">Sin portada</div>
-        )}
+        <CoverImage
+          src={anime.coverImageUrl}
+          title={shownTitle}
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+        />
         <div className="absolute left-2 top-2 flex gap-1">
           <span className="rounded bg-zinc-950/85 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200 backdrop-blur">
             {anime.format}

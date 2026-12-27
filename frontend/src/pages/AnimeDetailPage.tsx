@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import type { WatchStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { AnimeCard } from '../components/AnimeCard';
+import { CoverImage } from '../components/CoverImage';
 import { useI18n } from '../i18n/I18nContext';
 
 export function AnimeDetailPage() {
@@ -76,12 +77,8 @@ export function AnimeDetailPage() {
       </Link>
 
       <div className="grid gap-8 md:grid-cols-[240px_1fr]">
-        <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
-          {anime.coverImageUrl ? (
-            <img src={anime.coverImageUrl} alt={anime.canonicalTitle} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex aspect-[3/4] items-center justify-center text-sm text-zinc-600">Sin portada</div>
-          )}
+        <div className="aspect-[3/4] overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
+          <CoverImage src={anime.coverImageUrl} title={formatTitle(anime)} />
         </div>
 
         <div className="space-y-5">

@@ -2,14 +2,18 @@ package com.amane.infrastructure.adapter.in.web.tracker;
 
 import com.amane.domain.model.AnimeEntry;
 import com.amane.domain.model.ProgressMode;
+import com.amane.domain.model.Visibility;
 import com.amane.domain.model.WatchStatus;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.TrackedAnimeEntry;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.PublicUserProfileView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.UserTrackerStatsView;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase.AnimeEntryPageResult;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.AnimeSummaryResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -130,6 +134,46 @@ public final class TrackerDtos {
                     result.size(),
                     result.totalElements(),
                     result.totalPages()
+            );
+        }
+    }
+
+    public record UserTrackerStatsResponse(
+            int totalEntries,
+            int watchingCount,
+            int completedCount,
+            int planningCount,
+            int totalEpisodesWatched,
+            int totalRewatches,
+            BigDecimal meanScore
+    ) {
+        public static UserTrackerStatsResponse from(UserTrackerStatsView stats) {
+            return new UserTrackerStatsResponse(
+                    stats.totalEntries(),
+                    stats.watchingCount(),
+                    stats.completedCount(),
+                    stats.planningCount(),
+                    stats.totalEpisodesWatched(),
+                    stats.totalRewatches(),
+                    stats.meanScore()
+            );
+        }
+    }
+
+    public record PublicUserProfileResponse(
+            String username,
+            String bio,
+            Visibility listVisibility,
+            Instant createdAt,
+            UserTrackerStatsResponse stats
+    ) {
+        public static PublicUserProfileResponse from(PublicUserProfileView view) {
+            return new PublicUserProfileResponse(
+                    view.username(),
+                    view.bio(),
+                    view.listVisibility(),
+                    view.createdAt(),
+                    UserTrackerStatsResponse.from(view.stats())
             );
         }
     }

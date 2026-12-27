@@ -67,6 +67,11 @@ public class TrackerPersistenceAdapter implements
     }
 
     @Override
+    public List<AnimeEntry> findAllByUserId(UUID userId) {
+        return entryJpaRepository.findAllByUserId(userId).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public boolean isBlockedInEitherDirection(UUID userA, UUID userB) {
         Number count = (Number) entityManager.createNativeQuery("""
                 SELECT COUNT(*) FROM user_blocks

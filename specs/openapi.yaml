@@ -504,6 +504,25 @@ paths:
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
+  /users/{username}:
+    get:
+      tags: [Auth & Profile]
+      operationId: getPublicUserProfile
+      summary: Consultar perfil público/de amigo y resumen estadístico respetando bloqueos silenciosos (RN-020, RN-024, RN-031)
+      parameters:
+        - $ref: '#/components/parameters/UsernamePath'
+      responses:
+        '200':
+          description: Perfil del usuario y métricas resumen del tracker
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /users/{username}/list:
     get:
       tags: [Tracker]
@@ -1186,6 +1205,41 @@ components:
         scheduledDeletionAt:
           type: string
           format: date-time
+
+    UserTrackerStats:
+      type: object
+      required: [totalEntries, watchingCount, completedCount, planningCount, totalEpisodesWatched, totalRewatches]
+      properties:
+        totalEntries:
+          type: integer
+        watchingCount:
+          type: integer
+        completedCount:
+          type: integer
+        planningCount:
+          type: integer
+        totalEpisodesWatched:
+          type: integer
+        totalRewatches:
+          type: integer
+        meanScore:
+          type: [number, 'null']
+
+    PublicUserProfile:
+      type: object
+      required: [username, listVisibility, createdAt, stats]
+      properties:
+        username:
+          type: string
+        bio:
+          type: [string, 'null']
+        listVisibility:
+          $ref: '#/components/schemas/Visibility'
+        createdAt:
+          type: string
+          format: date-time
+        stats:
+          $ref: '#/components/schemas/UserTrackerStats'
 
     ExternalIds:
       type: object
