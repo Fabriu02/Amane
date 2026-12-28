@@ -6,8 +6,9 @@
 
 <p align="center">
   <a href="./specs/requirements.md"><img src="https://img.shields.io/badge/Methodology-Spec--Driven%20Development%20(SDD)-8A2BE2" alt="SDD"></a>
-  <a href="./specs/architect.md"><img src="https://img.shields.io/badge/Status-Phase%201%20Closed%20%2F%20Ready%20for%20Backend-blue" alt="Status"></a>
-  <a href="https://www.java.com"><img src="https://img.shields.io/badge/Backend-Java%2021%20%2F%20Spring%20Boot-orange" alt="Java 21 / Spring Boot"></a>
+  <a href="./specs/architect.md"><img src="https://img.shields.io/badge/Status-V1.0%20%2B%20Phase%204%20Complete%20%7C%20Next%3A%20Phase%205-brightgreen" alt="Status"></a>
+  <a href="https://www.java.com"><img src="https://img.shields.io/badge/Backend-Java%2021%20%2F%20Spring%20Boot%203.4-orange" alt="Java 21 / Spring Boot 3.4"></a>
+  <a href="./frontend/package.json"><img src="https://img.shields.io/badge/Frontend-React%2019%20%2F%20TypeScript%20%2F%20Vite-61DAFB" alt="React 19 / TypeScript"></a>
   <a href="./specs/openapi.yaml"><img src="https://img.shields.io/badge/Architecture-Hexagonal%20%2F%20API--First-success" alt="Hexagonal / API-First"></a>
 </p>
 
@@ -61,10 +62,10 @@ This project follows a strict **Spec-Driven Development** workflow:
 1. **Level 1 — Functional Spec (The WHAT):** [requirements.md](./specs/requirements.md) (`v1.0-final`, 43 business rules `RN-001..043`, `Given / When / Then` acceptance criteria).
 2. **Level 2 — Architecture & Contracts (The HOW):**
    - [architect.md](./specs/architect.md) — Hexagonal architecture, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ 3NF, Caffeine, Resilience4j, OIDC), ports, and critical flows.
-   - [openapi.yaml](./specs/openapi.yaml) — OpenAPI 3.1 API-First contract (`/api/v1`) with RFC 9457 error handling.
-   - [ADR-001 to ADR-008](./specs/adr/) — Architectural Decision Records.
+   - [openapi.yaml](./specs/openapi.yaml) — OpenAPI 3.1 API-First contract (`/api/v1`, `v1.1.0`) with RFC 9457 error handling.
+   - [ADR-001 to ADR-009](./specs/adr/) — Architectural Decision Records.
    - [tasks.md](./specs/tasks.md) — Atomic TDD task breakdown for Core Backend implementation.
-3. **Level 3 — Implementation:** Verified TDD construction against `Given / When / Then`, `ArchUnit`, and JaCoCo coverage gates.
+3. **Level 3 — Implementation:** Java 21 / Spring Boot 3.4 backend (`./backend`) + React 19 / TypeScript / Tailwind CSS v4 web app (`./frontend`), verified against `Given / When / Then`, `ArchUnit`, Vitest, and JaCoCo coverage gates (≥90% domain/application, ≥80% global).
 
 #### Hexagonal Architecture & API-First
 The **Java** business core is completely decoupled from delivery mechanisms and external providers:
@@ -96,9 +97,9 @@ flowchart LR
 
 - **[x] Phase 0 — Formal Specification (SDD I):** `requirements.md` v1.0-final with 43 business rules and zero TBDs.
 - **[x] Phase 1 — Architecture & Contracts (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1), `ADR-001..008`, and `tasks.md`.
-- **[ ] Phase 2 — Core Backend (Java 21 / Spring Boot):** Pure domain, PostgreSQL 3NF schema, AniList adapter with resilience, OIDC security, and automated tests.
-- **[ ] Phase 3 — Tracker & Social UI V1.0:** Minimalist web interface, recommendation inbox, and notifications.
-- **[ ] Phase 4 — Discovery & Community Metrics:** Affinity engine tuning, sequel feed, and Amane Community Top (Bayesian ranking).
+- **[x] Phase 2 — Core Backend (Java 21 / Spring Boot):** Pure domain, PostgreSQL 3NF schema, AniList adapter with resilience, OIDC security, and 116 automated tests passing with JaCoCo gates.
+- **[x] Phase 3 — Tracker & Social UI V1.0:** React 19 + TypeScript minimalist web interface, dedicated user profiles, inline episode progress input, recommendation inbox, notifications, and interactive mockup mode.
+- **[x] Phase 4 — Discovery & Community Metrics:** Bilingual ES/EN affinity explanations, idempotent sequel detection (`V002`), Micrometer metrics, and Bayesian Amane Community Top (`ADR-009`).
 - **[ ] Phase 5 — Ecosystem V2.0:** Official Discord Bot and MAL XML/JSON list import/export.
 
 ---
@@ -151,10 +152,10 @@ Este proyecto sigue una metodología estricta de **desarrollo guiado por especif
 1. **Nivel 1 — Especificación Funcional (El QUÉ):** [requirements.md](./specs/requirements.md) (`v1.0-final`, 43 reglas de negocio `RN-001..043` y criterios de aceptación `Given / When / Then`).
 2. **Nivel 2 — Arquitectura y Contratos (El CÓMO):**
    - [architect.md](./specs/architect.md) — Arquitectura hexagonal, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ en 3FN, Caffeine, Resilience4j, OIDC), puertos y flujos críticos.
-   - [openapi.yaml](./specs/openapi.yaml) — Contrato API-First OpenAPI 3.1 (`/api/v1`) con manejo de errores RFC 9457.
-   - [ADR-001 a ADR-008](./specs/adr/) — Architectural Decision Records.
+   - [openapi.yaml](./specs/openapi.yaml) — Contrato API-First OpenAPI 3.1 (`/api/v1`, `v1.1.0`) con manejo de errores RFC 9457.
+   - [ADR-001 a ADR-009](./specs/adr/) — Architectural Decision Records.
    - [tasks.md](./specs/tasks.md) — Desglose atómico TDD para implementar el Core Backend.
-3. **Nivel 3 — Implementación:** Construcción guiada por TDD y verificada contra `Given / When / Then`, `ArchUnit` y umbrales JaCoCo.
+3. **Nivel 3 — Implementación:** Backend en Java 21 / Spring Boot 3.4 (`./backend`) + Web App en React 19 / TypeScript / Tailwind CSS v4 (`./frontend`), verificados contra `Given / When / Then`, `ArchUnit`, Vitest y umbrales JaCoCo (≥90% dominio/aplicación, ≥80% global).
 
 #### Arquitectura Hexagonal & Enfoque API-First
 El núcleo del sistema en **Java** está completamente desacoplado de las interfaces de entrega y proveedores externos:
@@ -186,9 +187,9 @@ flowchart LR
 
 - **[x] Fase 0 — Especificación Formal (SDD I):** `requirements.md` v1.0-final con 43 reglas de negocio y cero TBDs.
 - **[x] Fase 1 — Diseño de Arquitectura y Contratos (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1), `ADR-001..008` y `tasks.md`.
-- **[ ] Fase 2 — Implementación del Core Backend (Java 21 / Spring Boot):** Dominio puro, esquema PostgreSQL 3FN, adaptador AniList resiliente, seguridad OIDC y tests automatizados.
-- **[ ] Fase 3 — Interfaz de Usuario V1.0:** Tracker minimalista, buzón social y centro de notificaciones.
-- **[ ] Fase 4 — Descubrimiento y Métricas Comunitarias:** Motor de afinidad afinado, feed de secuelas y Top Comunitario de Amane (ponderación bayesiana).
+- **[x] Fase 2 — Implementación del Core Backend (Java 21 / Spring Boot):** Dominio puro, esquema PostgreSQL 3FN, adaptador AniList resiliente, seguridad OIDC y 116 tests automatizados con cobertura JaCoCo verificada.
+- **[x] Fase 3 — Interfaz de Usuario V1.0:** Web minimalista en React 19 + TypeScript, perfiles dedicados, edición numérica directa de episodios, buzón social, notificaciones y modo mockup interactivo.
+- **[x] Fase 4 — Descubrimiento y Métricas Comunitarias:** Explicabilidad bilingüe ES/EN, detección idempotente de secuelas (`V002`), métricas Micrometer y Top Comunitario Bayesiano de Amane (`ADR-009`).
 - **[ ] Fase 5 — Ecosistema V2.0:** Bot oficial de Discord e importación/exportación MAL (XML/JSON).
 
 ---

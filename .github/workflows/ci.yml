@@ -7,6 +7,80 @@ on:
     branches: [main]
 
 jobs:
+  specs-verify:
+    name: Specs Gate (Zero TBDs + OpenAPI 3.1 Integrity)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure zero TBDs in formalized specs
+        run: |
+          if grep -rnw "TBD" specs/; then
+            echo "::error::Found unresolved TBD markers inside specs/!"
+            exit 1
+          fi
+
+      - name: Validate OpenAPI 3.1 YAML structure and internal $refs
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys, yaml
+
+          spec_path = pathlib.Path("specs/openapi.yaml")
+          doc = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
+          assert str(doc.get("openapi", "")).startswith("3.1."), f"Expected OpenAPI 3.1.x, got {doc.get('openapi')}"
+          assert "paths" in doc and len(doc["paths"]) > 0, "OpenAPI paths cannot be empty"
+
+          def resolve_ptr(root, ref):
+              cur = root
+              for part in ref.lstrip("#/").split("/"):
+                  part = part.replace("~1", "/").replace("~0", "~")
+                  if not isinstance(cur, dict) or part not in cur:
+                      raise KeyError(f"Unresolved OpenAPI $ref: {ref}")
+                  cur = cur[part]
+
+          def walk(node):
+              if isinstance(node, dict):
+                  if "$ref" in node and isinstance(node["$ref"], str) and node["$ref"].startswith("#/"):
+                      resolve_ptr(doc, node["$ref"])
+                  for v in node.values():
+                      walk(v)
+              elif isinstance(node, list):
+                  for item in node:
+                      walk(item)
+
+          walk(doc)
+          print(f"OpenAPI {doc['openapi']} v{doc['info']['version']} verified: {len(doc['paths'])} paths, all internal $refs valid.")
+          PY
+
+  frontend-verify:
+    name: Frontend Verify (Vitest + TypeScript + Vite Production Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests (Vitest)
+        run: npm test
+
+      - name: Build TypeScript & production bundle
+        run: npm run build
+
   backend-verify:
     name: Backend Verify (JUnit 5 + Testcontainers + WireMock + ArchUnit + JaCoCo)
     runs-on: ubuntu-latest
