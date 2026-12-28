@@ -135,10 +135,23 @@ public class AccountStatusFilter extends OncePerRequestFilter {
     private String resolveProvider(Jwt jwt) {
         String provider = jwt.getClaimAsString("identity_provider");
         if (provider != null && !provider.isBlank()) {
-            return provider;
+            String trimmed = provider.trim();
+            return trimmed.length() <= 32 ? trimmed : trimmed.substring(0, 32);
         }
         if (jwt.getIssuer() != null) {
-            return jwt.getIssuer().toString();
+            String path = jwt.getIssuer().getPath();
+            if (path != null && path.contains("/realms/")) {
+                String realm = path.substring(path.lastIndexOf("/realms/") + 8).replaceAll("/+$", "");
+                if (!realm.isBlank()) {
+                    String slug = "oidc:" + realm;
+                    return slug.length() <= 32 ? slug : slug.substring(0, 32);
+                }
+            }
+            String host = jwt.getIssuer().getHost();
+            if (host != null && !host.isBlank()) {
+                String slug = "oidc:" + host;
+                return slug.length() <= 32 ? slug : slug.substring(0, 32);
+            }
         }
         return "oidc";
     }

@@ -4,6 +4,7 @@ import com.amane.domain.port.out.ClockPort;
 import com.amane.domain.port.out.IdGeneratorPort;
 import java.security.SecureRandom;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,6 +16,7 @@ public class UuidV7GeneratorAdapter implements IdGeneratorPort {
     private final ClockPort clockPort;
     private final SecureRandom secureRandom;
 
+    @Autowired
     public UuidV7GeneratorAdapter(ClockPort clockPort) {
         this(clockPort, new SecureRandom());
     }

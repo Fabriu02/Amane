@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -137,6 +138,7 @@ public class AniListCatalogAdapter implements AnimeCatalogPort {
     private final AtomicInteger lastRateLimitRemaining = new AtomicInteger(90);
     private final AtomicReference<Instant> rateLimitBlockedUntil = new AtomicReference<>(Instant.EPOCH);
 
+    @Autowired
     public AniListCatalogAdapter(
             AniListProperties properties,
             ObjectMapper objectMapper,

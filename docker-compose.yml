@@ -45,7 +45,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/amane
       DB_USERNAME: ${DB_USERNAME:-amane}
       DB_PASSWORD: ${DB_PASSWORD:-amane_dev_pass}
-      OIDC_ISSUER_URI: http://keycloak:8180/realms/amane
+      OIDC_ISSUER_URI: http://localhost:8180/realms/amane
+      OIDC_JWK_SET_URI: http://keycloak:8180/realms/amane/protocol/openid-connect/certs
       AMANE_CORS_ORIGINS: http://localhost:5173,http://localhost:3000
     ports:
       - "8080:8080"
@@ -54,6 +55,17 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_started
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: amane-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
 
 volumes:
   amane_pgdata:

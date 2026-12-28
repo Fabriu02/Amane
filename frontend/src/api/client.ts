@@ -34,13 +34,23 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 const MOCK_MODE_KEY = 'amane.mockMode';
 const ACCESS_TOKEN_KEY = 'amane.accessToken';
 
+export function isDemoAllowed(): boolean {
+  return import.meta.env.VITE_ENABLE_DEMO === 'true';
+}
+
 export function isMockMode(): boolean {
+  if (!isDemoAllowed()) {
+    return false;
+  }
   const stored = localStorage.getItem(MOCK_MODE_KEY);
   if (stored !== null) return stored === 'true';
   return import.meta.env.VITE_MOCK_MODE === 'true';
 }
 
 export function setMockMode(enabled: boolean): void {
+  if (!isDemoAllowed() && enabled) {
+    return;
+  }
   localStorage.setItem(MOCK_MODE_KEY, enabled ? 'true' : 'false');
 }
 

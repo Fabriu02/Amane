@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { api } from '../api/client';
+import { api, isDemoAllowed } from '../api/client';
 import { mockStateControls } from '../api/mockApi';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -108,7 +108,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 {titlePref === 'ROMAJI' ? 'Romaji' : 'EN Title'}
               </button>
             </div>
-            {mockMode && (
+            {isDemoAllowed() && mockMode && (
               <div className="relative">
                 <button
                   onClick={() => setShowSimMenu((v) => !v)}
@@ -196,19 +196,21 @@ export function Layout({ children }: { children: ReactNode }) {
               </>
             ) : !user ? (
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => void enableMockDemo()}
-                  className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-indigo-500/60 hover:text-white"
-                >
-                  <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
-                  Probar Mockup
-                </button>
+                {isDemoAllowed() && (
+                  <button
+                    onClick={() => void enableMockDemo()}
+                    className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-indigo-500/60 hover:text-white"
+                  >
+                    <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
+                    Probar Mockup
+                  </button>
+                )}
                 <button
                   onClick={() => void loginWithOidc()}
                   className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  Iniciar sesión (OIDC)
+                  Iniciar sesión
                 </button>
               </div>
             ) : null}

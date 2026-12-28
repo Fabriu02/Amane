@@ -8,6 +8,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/amane}
+          jwk-set-uri: ${OIDC_JWK_SET_URI:http://localhost:8180/realms/amane/protocol/openid-connect/certs}
 
 logging:
   level:
