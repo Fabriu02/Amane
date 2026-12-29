@@ -330,26 +330,61 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
             if (targetId.equals(sourceAnimeId)) {
                 continue;
             }
-            if (animeJpaRepository.findById(targetId).isEmpty()) {
+            Short relSeasonYear = rel.seasonYear() == null ? null : rel.seasonYear().shortValue();
+            String relCover = truncate(rel.coverImageUrl(), 512);
+            Optional<AnimeJpaEntity> existingOpt = animeJpaRepository.findById(targetId);
+
+            if (existingOpt.isEmpty()) {
                 AnimeJpaEntity stub = new AnimeJpaEntity(
                         targetId,
                         truncate(rel.canonicalTitle(), 255),
                         rel.format(),
-                        null,
+                        rel.totalEpisodes(),
                         null,
                         rel.airingStatus(),
+                        rel.season(),
+                        relSeasonYear,
                         null,
-                        null,
-                        null,
-                        null,
-                        null,
+                        relCover,
+                        rel.globalScore(),
                         CatalogStatus.LINKED,
-                        syncedAt
+                        Instant.EPOCH
                 );
                 animeJpaRepository.save(stub);
                 upsertExternalId(targetId, PROVIDER_ANILIST, rel.anilistId(), syncedAt);
                 if (rel.malId() != null && !rel.malId().isBlank()) {
                     upsertExternalId(targetId, PROVIDER_MAL, rel.malId(), syncedAt);
+                }
+                upsertTitles(targetId, rel.titles());
+            } else {
+                AnimeJpaEntity existing = existingOpt.get();
+                boolean wasLegacyUnhydratedStub = existing.getCoverImageUrl() == null
+                        && existing.getDurationMinutes() == null
+                        && existing.getStartDate() == null;
+                boolean canBackfill = (existing.getCoverImageUrl() == null && relCover != null)
+                        || (existing.getTotalEpisodes() == null && rel.totalEpisodes() != null)
+                        || (existing.getSeason() == null && rel.season() != null)
+                        || (existing.getSeasonYear() == null && relSeasonYear != null)
+                        || (existing.getGlobalScore() == null && rel.globalScore() != null);
+
+                if (canBackfill || wasLegacyUnhydratedStub) {
+                    AnimeJpaEntity enriched = new AnimeJpaEntity(
+                            targetId,
+                            existing.getCanonicalTitle(),
+                            existing.getFormat(),
+                            existing.getTotalEpisodes() != null ? existing.getTotalEpisodes() : rel.totalEpisodes(),
+                            existing.getDurationMinutes(),
+                            rel.airingStatus(),
+                            existing.getSeason() != null ? existing.getSeason() : rel.season(),
+                            existing.getSeasonYear() != null ? existing.getSeasonYear() : relSeasonYear,
+                            existing.getStartDate(),
+                            existing.getCoverImageUrl() != null ? existing.getCoverImageUrl() : relCover,
+                            existing.getGlobalScore() != null ? existing.getGlobalScore() : rel.globalScore(),
+                            existing.getCatalogStatus(),
+                            wasLegacyUnhydratedStub ? Instant.EPOCH : existing.getLastSyncedAt()
+                    );
+                    animeJpaRepository.save(enriched);
+                    upsertTitles(targetId, rel.titles());
                 }
             }
             entityManager.createNativeQuery("""
@@ -421,9 +456,17 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                     """).setParameter("animeId", animeId).getResultList();
 
             List<UUID> sequelIds = entityManager.createNativeQuery("""
-                    SELECT target_anime_id FROM anime_relations
+                    SELECT target_anime_id
+                    FROM anime_relations
                     WHERE source_anime_id = :animeId
-                      AND relation_type IN ('SEQUEL', 'SPIN_OFF', 'SIDE_STORY')
+                      AND relation_type IN ('PREQUEL', 'SEQUEL', 'SPIN_OFF', 'SIDE_STORY')
+                    GROUP BY target_anime_id
+                    ORDER BY MIN(CASE relation_type
+                        WHEN 'PREQUEL' THEN 1
+                        WHEN 'SEQUEL' THEN 2
+                        WHEN 'SIDE_STORY' THEN 3
+                        ELSE 4
+                    END)
                     """).setParameter("animeId", animeId).getResultList();
             sequels = loadHydratedSummaries(sequelIds);
         }

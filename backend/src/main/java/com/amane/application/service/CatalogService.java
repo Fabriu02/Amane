@@ -3,6 +3,7 @@ package com.amane.application.service;
 import com.amane.domain.exception.ResourceNotFoundException;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeFormat;
+import com.amane.domain.model.CatalogStatus;
 import com.amane.domain.model.ExternalAnimeData;
 import com.amane.domain.model.SeasonPeriod;
 import com.amane.domain.model.SeasonalSort;
@@ -14,6 +15,7 @@ import com.amane.domain.port.out.AnimeCatalogPort.ExternalSearchPage;
 import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.AnimeRepositoryPort.LocalSearchPage;
 import com.amane.domain.port.out.ClockPort;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -110,7 +112,8 @@ public class CatalogService implements
 
         Instant now = clockPort.nowUtc();
         String anilistId = anime.externalIds().anilistId();
-        if (anime.isStale(now) && anilistId != null && !anilistId.isBlank()) {
+        boolean needsRefresh = anime.isStale(now) || requiresRelationOrStubHydration(anime, now);
+        if (needsRefresh && anilistId != null && !anilistId.isBlank()) {
             try {
                 Optional<ExternalAnimeData> refreshed = animeCatalogPort.fetchByExternalId(anilistId);
                 if (refreshed.isPresent()) {
@@ -121,6 +124,23 @@ public class CatalogService implements
             }
         }
         return anime;
+    }
+
+    private boolean requiresRelationOrStubHydration(Anime anime, Instant now) {
+        if (anime.catalogStatus() != CatalogStatus.LINKED) {
+            return false;
+        }
+        boolean isLegacyUnhydratedStub = anime.coverImageUrl() == null
+                && anime.durationMinutes() == null
+                && anime.genres().isEmpty()
+                && anime.studios().isEmpty();
+        if (isLegacyUnhydratedStub) {
+            return true;
+        }
+        boolean hasRelatedWithoutCover = anime.sequels().stream()
+                .anyMatch(rel -> rel.coverImageUrl() == null);
+        return hasRelatedWithoutCover
+                && Duration.between(anime.lastSyncedAt(), now).compareTo(Duration.ofMinutes(5)) > 0;
     }
 
     @Override

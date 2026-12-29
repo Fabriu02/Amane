@@ -3,7 +3,9 @@ package com.amane.infrastructure.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.amane.domain.model.AiringStatus;
@@ -13,6 +15,8 @@ import com.amane.domain.model.AnimeSeason;
 import com.amane.domain.model.AnimeTitle;
 import com.amane.domain.model.CatalogStatus;
 import com.amane.domain.model.ExternalAnimeData;
+import com.amane.domain.model.ExternalAnimeData.ExternalAnimeRelation;
+import com.amane.domain.model.RelationType;
 import com.amane.domain.model.SeasonalSort;
 import com.amane.domain.model.TitleType;
 import com.amane.domain.port.out.AnimeRepositoryPort.LocalSearchPage;
@@ -32,6 +36,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class AnimePersistenceAdapterTest {
 
@@ -122,5 +127,85 @@ class AnimePersistenceAdapterTest {
         assertThat(adapter.findLocalSeasonalFallback(AnimeSeason.SPRING, 2011, SeasonalSort.SCORE, 20)).hasSize(1);
         assertThat(adapter.findTrackedStaleAnimes(AiringStatus.AIRING, NOW, 10)).hasSize(1);
         assertThat(adapter.findCommunityTop(AnimeFormat.TV, 20)).hasSize(1);
+    }
+
+    @Test
+    void upsertRelationsCreatesHydratedCoverStubsAndBackfillsLegacyStubs() {
+        UUID sourceId = UUID.randomUUID();
+        UUID legacyStubId = UUID.randomUUID();
+
+        when(externalIdJpaRepository.findByProviderAndExternalId("ANILIST", "1735"))
+                .thenReturn(Optional.of(new AnimeExternalIdJpaEntity(
+                        UUID.randomUUID(), sourceId, "ANILIST", "1735", NOW
+                )));
+        when(externalIdJpaRepository.findByProviderAndExternalId("ANILIST", "20"))
+                .thenReturn(Optional.empty());
+        when(externalIdJpaRepository.findByProviderAndExternalId("MAL", "20"))
+                .thenReturn(Optional.empty());
+        when(externalIdJpaRepository.findByProviderAndExternalId("ANILIST", "16870"))
+                .thenReturn(Optional.of(new AnimeExternalIdJpaEntity(
+                        UUID.randomUUID(), legacyStubId, "ANILIST", "16870", NOW
+                )));
+
+        AnimeJpaEntity legacyStub = new AnimeJpaEntity(
+                legacyStubId, "THE LAST: NARUTO THE MOVIE", AnimeFormat.MOVIE, null, null,
+                AiringStatus.FINISHED, null, null, null, null, null, CatalogStatus.LINKED, NOW
+        );
+        when(animeJpaRepository.findById(any())).thenAnswer(inv -> {
+            UUID id = inv.getArgument(0);
+            return legacyStubId.equals(id) ? Optional.of(legacyStub) : Optional.empty();
+        });
+        when(externalIdJpaRepository.findByAnimeId(any())).thenReturn(List.of());
+        when(metricsJpaRepository.findById(any())).thenReturn(Optional.empty());
+
+        Query nativeQuery = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(nativeQuery);
+        when(nativeQuery.setParameter(anyString(), any())).thenReturn(nativeQuery);
+        when(nativeQuery.executeUpdate()).thenReturn(1);
+        when(nativeQuery.getResultList()).thenReturn(List.of());
+
+        ExternalAnimeRelation newPrequel = new ExternalAnimeRelation(
+                "20", "20", "NARUTO", AnimeFormat.TV, 220, AiringStatus.FINISHED,
+                AnimeSeason.FALL, 2002, "https://img/naruto.jpg", new BigDecimal("7.90"),
+                List.of(new AnimeTitle("NARUTO", TitleType.ROMAJI, "ja-Latn")),
+                RelationType.PREQUEL
+        );
+        ExternalAnimeRelation existingSideStory = new ExternalAnimeRelation(
+                "16870", "16870", "THE LAST: NARUTO THE MOVIE", AnimeFormat.MOVIE, 1,
+                AiringStatus.FINISHED, AnimeSeason.FALL, 2014, "https://img/the-last.jpg",
+                new BigDecimal("7.80"),
+                List.of(new AnimeTitle("THE LAST: NARUTO THE MOVIE", TitleType.ROMAJI, "ja-Latn")),
+                RelationType.SIDE_STORY
+        );
+
+        ExternalAnimeData shippuuden = new ExternalAnimeData(
+                "1735", "1735", "NARUTO: Shippuuden", AnimeFormat.TV, 500, 23,
+                AiringStatus.FINISHED, AnimeSeason.WINTER, 2007, LocalDate.of(2007, 2, 15),
+                "https://img/shippuuden.jpg", new BigDecimal("8.20"),
+                List.of(new AnimeTitle("NARUTO: Shippuuden", TitleType.ROMAJI, "ja-Latn")),
+                List.of("Action"), List.of("Pierrot"),
+                List.of(newPrequel, existingSideStory)
+        );
+
+        adapter.upsertFromExternal(shippuuden, NOW);
+
+        ArgumentCaptor<AnimeJpaEntity> savedCaptor = ArgumentCaptor.forClass(AnimeJpaEntity.class);
+        verify(animeJpaRepository, atLeastOnce()).save(savedCaptor.capture());
+
+        List<AnimeJpaEntity> savedEntities = savedCaptor.getAllValues();
+        assertThat(savedEntities).hasSize(3);
+
+        AnimeJpaEntity savedPrequelStub = savedEntities.get(1);
+        assertThat(savedPrequelStub.getCanonicalTitle()).isEqualTo("NARUTO");
+        assertThat(savedPrequelStub.getCoverImageUrl()).isEqualTo("https://img/naruto.jpg");
+        assertThat(savedPrequelStub.getTotalEpisodes()).isEqualTo(220);
+        assertThat(savedPrequelStub.getLastSyncedAt()).isEqualTo(Instant.EPOCH);
+
+        AnimeJpaEntity backfilledMovie = savedEntities.get(2);
+        assertThat(backfilledMovie.getId()).isEqualTo(legacyStubId);
+        assertThat(backfilledMovie.getCoverImageUrl()).isEqualTo("https://img/the-last.jpg");
+        assertThat(backfilledMovie.getTotalEpisodes()).isEqualTo(1);
+        assertThat(backfilledMovie.getSeasonYear()).isEqualTo((short) 2014);
+        assertThat(backfilledMovie.getLastSyncedAt()).isEqualTo(Instant.EPOCH);
     }
 }

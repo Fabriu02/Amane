@@ -8,6 +8,15 @@ export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: Rea
   const { formatTitle } = useI18n();
   const shownTitle = formatTitle(anime);
   const rating = anime.amaneScore ?? anime.globalScore;
+  const episodeLabel = anime.totalEpisodes
+    ? `${anime.totalEpisodes} eps`
+    : anime.airingStatus === 'NOT_YET_AIRED'
+      ? 'Próximamente'
+      : anime.format === 'MOVIE'
+        ? '1 ep'
+        : anime.airingStatus === 'AIRING'
+          ? 'Abierto'
+          : null;
 
   return (
     <article className="group flex flex-col">
@@ -46,8 +55,7 @@ export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: Rea
           </Link>
           <p className="mt-0.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
             {anime.format}
-            {' · '}
-            {anime.totalEpisodes ? `${anime.totalEpisodes} eps` : 'Abierto'}
+            {episodeLabel ? ` · ${episodeLabel}` : ''}
             {anime.seasonYear ? ` · ${anime.seasonYear}` : ''}
           </p>
         </div>

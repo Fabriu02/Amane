@@ -109,9 +109,26 @@ class AniListCatalogAdapterWireMockTest {
                                                   "id": 182255,
                                                   "idMal": 59978,
                                                   "type": "ANIME",
+                                                  "isAdult": false,
                                                   "format": "TV",
                                                   "status": "NOT_YET_RELEASED",
-                                                  "title": { "romaji": "Sousou no Frieren 2nd Season" }
+                                                  "episodes": 24,
+                                                  "season": "WINTER",
+                                                  "seasonYear": 2026,
+                                                  "averageScore": 88,
+                                                  "coverImage": { "extraLarge": "https://img/frieren-s2.jpg" },
+                                                  "title": { "romaji": "Sousou no Frieren 2nd Season", "english": "Frieren Season 2" }
+                                                }
+                                              },
+                                              {
+                                                "relationType": "SIDE_STORY",
+                                                "node": {
+                                                  "id": 999998,
+                                                  "type": "ANIME",
+                                                  "isAdult": true,
+                                                  "format": "OVA",
+                                                  "status": "FINISHED",
+                                                  "title": { "romaji": "Adult Filtered Relation" }
                                                 }
                                               }
                                             ]
@@ -143,7 +160,14 @@ class AniListCatalogAdapterWireMockTest {
         assertThat(item.globalScore()).isEqualByComparingTo(new BigDecimal("9.10"));
         assertThat(item.studios()).containsExactly("Madhouse");
         assertThat(item.relations()).hasSize(1);
-        assertThat(item.relations().getFirst().relationType()).isEqualTo(RelationType.SEQUEL);
+        ExternalAnimeData.ExternalAnimeRelation rel = item.relations().getFirst();
+        assertThat(rel.relationType()).isEqualTo(RelationType.SEQUEL);
+        assertThat(rel.coverImageUrl()).isEqualTo("https://img/frieren-s2.jpg");
+        assertThat(rel.totalEpisodes()).isEqualTo(24);
+        assertThat(rel.season()).isEqualTo(AnimeSeason.WINTER);
+        assertThat(rel.seasonYear()).isEqualTo(2026);
+        assertThat(rel.globalScore()).isEqualByComparingTo(new BigDecimal("8.80"));
+        assertThat(rel.titles()).hasSize(2);
 
         // X-RateLimit-Remaining=4 <= 5 pauses background sync (ADR-003)
         assertThat(adapter.getLastRateLimitRemaining()).isEqualTo(4);

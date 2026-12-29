@@ -240,6 +240,9 @@ public class AniListResponseMapper {
             if (!"ANIME".equals(textOrNull(node, "type"))) {
                 continue;
             }
+            if (node.path("isAdult").asBoolean(false)) {
+                continue;
+            }
             Optional<AnimeFormat> formatOpt = mapFormat(textOrNull(node, "format"));
             if (formatOpt.isEmpty()) {
                 continue;
@@ -247,23 +250,37 @@ public class AniListResponseMapper {
             String relAnilistId = node.path("id").isMissingNode() || node.path("id").isNull()
                     ? null
                     : node.path("id").asText();
-            String relTitle = firstNonBlank(
-                    textOrNull(node.path("title"), "romaji"),
-                    textOrNull(node.path("title"), "english"),
-                    textOrNull(node.path("title"), "native")
-            );
+            JsonNode relTitleNode = node.path("title");
+            String relRomaji = textOrNull(relTitleNode, "romaji");
+            String relEnglish = textOrNull(relTitleNode, "english");
+            String relNative = textOrNull(relTitleNode, "native");
+            String relTitle = firstNonBlank(relRomaji, relEnglish, relNative);
             if (relAnilistId == null || relTitle == null) {
                 continue;
             }
             String relMalId = node.path("idMal").isMissingNode() || node.path("idMal").isNull()
                     ? null
                     : node.path("idMal").asText();
+            Integer relEpisodes = intOrNull(node, "episodes");
+            if (relEpisodes != null && relEpisodes <= 0) {
+                relEpisodes = null;
+            }
+            String relCoverUrl = firstNonBlank(
+                    textOrNull(node.path("coverImage"), "extraLarge"),
+                    textOrNull(node.path("coverImage"), "large")
+            );
             relations.add(new ExternalAnimeRelation(
                     relAnilistId,
                     relMalId,
                     relTitle,
                     formatOpt.get(),
+                    relEpisodes,
                     mapAiringStatus(textOrNull(node, "status")),
+                    mapSeason(textOrNull(node, "season")),
+                    intOrNull(node, "seasonYear"),
+                    relCoverUrl,
+                    mapScore(intOrNull(node, "averageScore")),
+                    buildTitles(relRomaji, relEnglish, relNative, null),
                     relationType
             ));
         }

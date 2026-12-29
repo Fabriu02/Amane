@@ -107,6 +107,41 @@ class CatalogServiceTest {
     }
 
     @Test
+    void getByIdRefreshesWhenLegacyStubOrRelatedAnimeLacksCoverImage() {
+        UUID stubId = UUID.randomUUID();
+        Anime legacyStub = new Anime(
+                stubId, "Legacy Movie Stub", AnimeFormat.MOVIE, null, null,
+                AiringStatus.FINISHED, null, null, null, null, null,
+                CatalogStatus.LINKED, NOW.minus(Duration.ofHours(2)),
+                new ExternalIds("16870", "16870"), List.of(), List.of(), List.of(), null, List.of()
+        );
+        ExternalAnimeData hydratedExt = sampleExternal("16870", "THE LAST: NARUTO THE MOVIE");
+        Anime hydrated = sampleAnime(stubId, "THE LAST: NARUTO THE MOVIE", AiringStatus.FINISHED, NOW);
+        when(animeRepositoryPort.findById(stubId)).thenReturn(Optional.of(legacyStub));
+        when(animeCatalogPort.fetchByExternalId("16870")).thenReturn(Optional.of(hydratedExt));
+        when(animeRepositoryPort.upsertFromExternal(hydratedExt, NOW)).thenReturn(hydrated);
+
+        assertThat(catalogService.getById(stubId).canonicalTitle()).isEqualTo("THE LAST: NARUTO THE MOVIE");
+
+        // Parent anime whose related sequel stub lacks coverImageUrl also self-heals on getById
+        UUID parentId = UUID.randomUUID();
+        Anime parentWithCoverlessSequel = new Anime(
+                parentId, "NARUTO: Shippuuden", AnimeFormat.TV, 500, 23,
+                AiringStatus.FINISHED, AnimeSeason.WINTER, 2007, null, "https://img/shippuuden.jpg",
+                new BigDecimal("8.20"), CatalogStatus.LINKED, NOW.minus(Duration.ofHours(2)),
+                new ExternalIds("1735", "1735"), List.of(), List.of("Action"), List.of("Pierrot"),
+                null, List.of(legacyStub)
+        );
+        ExternalAnimeData parentExt = sampleExternal("1735", "NARUTO: Shippuuden");
+        Anime refreshedParent = sampleAnime(parentId, "NARUTO: Shippuuden (Hydrated)", AiringStatus.FINISHED, NOW);
+        when(animeRepositoryPort.findById(parentId)).thenReturn(Optional.of(parentWithCoverlessSequel));
+        when(animeCatalogPort.fetchByExternalId("1735")).thenReturn(Optional.of(parentExt));
+        when(animeRepositoryPort.upsertFromExternal(parentExt, NOW)).thenReturn(refreshedParent);
+
+        assertThat(catalogService.getById(parentId).canonicalTitle()).isEqualTo("NARUTO: Shippuuden (Hydrated)");
+    }
+
+    @Test
     void trendingAndSeasonalReturnLiveResultsAndDegradedFallbackOnFailure() {
         ExternalAnimeData ext = sampleExternal("154587", "Frieren");
         Anime synced = sampleAnime(UUID.randomUUID(), "Frieren", AiringStatus.AIRING, NOW);

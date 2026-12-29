@@ -80,8 +80,14 @@ public class AniListCatalogAdapter implements AnimeCatalogPort {
                   id
                   idMal
                   type
+                  isAdult
                   format
                   status
+                  episodes
+                  season
+                  seasonYear
+                  averageScore
+                  coverImage { extraLarge large }
                   title { romaji english native }
                 }
               }
