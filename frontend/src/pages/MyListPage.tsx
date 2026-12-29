@@ -6,34 +6,38 @@ import { api } from '../api/client';
 import type { AnimeEntryResponse, WatchStatus } from '../api/types';
 import { CoverImage } from '../components/CoverImage';
 import { ListRowSkeleton } from '../components/Skeletons';
+import {
+  Button,
+  ConfirmModal,
+  SelectField,
+  Tabs,
+  TextArea,
+  WatchStatusBadge,
+  useToast,
+  type TabOption,
+} from '../components/ui';
 import { useI18n } from '../i18n/I18nContext';
 
-const TABS: Array<{ value: '' | WatchStatus; label: string }> = [
-  { value: '', label: 'Todos' },
+const FILTER_TABS: Array<TabOption<'ALL' | WatchStatus>> = [
+  { value: 'ALL', label: 'Todos' },
   { value: 'WATCHING', label: 'Viendo' },
-  { value: 'PLANNING', label: 'Planificado' },
-  { value: 'COMPLETED', label: 'Completado' },
-  { value: 'ON_HOLD', label: 'Pausado' },
-  { value: 'DROPPED', label: 'Abandonado' },
+  { value: 'PLANNING', label: 'Planificados' },
+  { value: 'COMPLETED', label: 'Completados' },
+  { value: 'ON_HOLD', label: 'En pausa' },
+  { value: 'DROPPED', label: 'Abandonados' },
 ];
-
-const STATUS_LABELS: Record<WatchStatus, string> = {
-  WATCHING: 'VIENDO',
-  PLANNING: 'PLANIFICADO',
-  COMPLETED: 'COMPLETADO',
-  ON_HOLD: 'PAUSADO',
-  DROPPED: 'ABANDONADO',
-};
 
 function EpisodeProgressControl({
   episodesWatched,
   totalEpisodes,
+  busy,
   onDecrement,
   onIncrement,
   onSet,
 }: {
   episodesWatched: number;
   totalEpisodes: number | null;
+  busy: boolean;
   onDecrement: () => void;
   onIncrement: () => void;
   onSet: (targetEpisode: number) => void;
@@ -71,45 +75,55 @@ function EpisodeProgressControl({
     }
   }
 
+  const atZero = episodesWatched <= 0;
+  const atMax = totalEpisodes !== null && episodesWatched >= totalEpisodes;
+
   return (
     <div
-      className="flex items-center rounded-[3px] border border-zinc-800 bg-[#111114]"
-      title="Escribí el número de episodios y presioná Enter, o usá - / +"
+      className="flex min-h-8 items-center rounded-[4px] border border-zinc-800 bg-[#111114]"
+      title="Escribí la cantidad de episodios vistos y presioná Enter, o usá los botones - y +"
     >
-      <button
-        type="button"
-        onClick={onDecrement}
-        disabled={episodesWatched <= 0}
-        className="px-2 py-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-25"
-        title="Restar 1 episodio (-1)"
-      >
-        <Minus className="h-3 w-3" />
-      </button>
+      <span title={atZero ? 'Ya estás en 0 episodios vistos' : undefined}>
+        <button
+          type="button"
+          onClick={onDecrement}
+          disabled={atZero || busy}
+          aria-label="Restar 1 episodio"
+          title={atZero ? 'Ya estás en 0 episodios vistos' : 'Restar 1 episodio'}
+          className="inline-flex h-8 w-8 items-center justify-center text-zinc-300 transition-all hover:bg-zinc-800 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </button>
+      </span>
 
       <div className="flex items-center gap-1 border-x border-zinc-800 px-2 py-0.5 font-mono text-xs">
         <input
           type="text"
           inputMode="numeric"
-          aria-label="Episodios vistos"
+          disabled={busy}
+          aria-label="Cantidad de episodios vistos"
           value={draft}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
           onBlur={commit}
           onKeyDown={handleKeyDown}
-          className="w-10 bg-transparent py-0.5 text-right font-mono text-xs font-semibold text-white focus:outline-none"
+          className="w-10 bg-transparent py-0.5 text-right font-mono text-xs font-semibold text-white focus:outline-none disabled:opacity-50"
         />
-        <span className="text-zinc-500">/{totalEpisodes ?? '∞'}</span>
+        <span className="text-zinc-400">/{totalEpisodes ?? '∞'}</span>
       </div>
 
-      <button
-        type="button"
-        onClick={onIncrement}
-        disabled={totalEpisodes !== null && episodesWatched >= totalEpisodes}
-        className="px-2 py-1.5 text-zinc-300 transition-colors hover:bg-[#E11D48] hover:text-white disabled:opacity-25"
-        title="Sumar 1 episodio (+1)"
-      >
-        <Plus className="h-3 w-3" />
-      </button>
+      <span title={atMax ? 'Ya alcanzaste el total de episodios emitidos' : undefined}>
+        <button
+          type="button"
+          onClick={onIncrement}
+          disabled={atMax || busy}
+          aria-label="Sumar 1 episodio"
+          title={atMax ? 'Ya alcanzaste el total de episodios emitidos' : 'Sumar 1 episodio'}
+          className="inline-flex h-8 w-8 items-center justify-center text-zinc-200 transition-all hover:bg-[#E11D48] hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      </span>
     </div>
   );
 }
@@ -117,14 +131,19 @@ function EpisodeProgressControl({
 export function MyListPage() {
   const queryClient = useQueryClient();
   const { formatTitle } = useI18n();
-  const [statusFilter, setStatusFilter] = useState<'' | WatchStatus>('');
+  const { notify } = useToast();
+
+  const [tab, setTab] = useState<'ALL' | WatchStatus>('ALL');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [busyAnimeId, setBusyAnimeId] = useState<string | null>(null);
+  const [entryToDelete, setEntryToDelete] = useState<AnimeEntryResponse | null>(null);
+
+  const statusFilter = tab === 'ALL' ? undefined : tab;
 
   const { data, isLoading } = useQuery({
-    queryKey: ['my-list', statusFilter],
-    queryFn: () => api.getMyList(statusFilter || undefined),
+    queryKey: ['my-list', tab],
+    queryFn: () => api.getMyList(statusFilter),
   });
 
   async function refresh() {
@@ -134,64 +153,42 @@ export function MyListPage() {
     await queryClient.invalidateQueries({ queryKey: ['discovery'] });
   }
 
-  async function runAction(fn: () => Promise<unknown>) {
-    setError(null);
+  async function runAction(animeId: string, fn: () => Promise<unknown>, successMsg: string) {
+    setBusyAnimeId(animeId);
     try {
       await fn();
       await refresh();
+      notify(successMsg, 'success');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error al actualizar entrada.');
+      notify(err instanceof Error ? err.message : 'No pudimos guardar el cambio.', 'error');
+    } finally {
+      setBusyAnimeId(null);
     }
-  }
-
-  function handleDelete(entry: AnimeEntryResponse) {
-    if (!window.confirm(`¿Eliminar "${formatTitle(entry.anime)}" de tu lista personal? (RN-026)`)) {
-      return;
-    }
-    void runAction(() => api.deleteEntry(entry.anime.id));
   }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Registro personal</p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">Seguimiento personal</p>
           <h1 className="mt-1 font-display text-2xl font-bold text-white">Mi Lista</h1>
         </div>
         <Link
           to="/"
-          className="rounded-[4px] border border-zinc-800 bg-[#111114] px-3.5 py-1.5 font-mono text-xs text-zinc-200 transition-colors hover:border-[#E11D48] hover:text-white"
+          className="inline-flex min-h-10 items-center rounded-[4px] border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
         >
           + Explorar catálogo
         </Link>
       </div>
 
-      {/* Underline Status Filter Bar */}
-      <div className="flex flex-wrap gap-5 border-b border-zinc-800/90">
-        {TABS.map((t) => (
-          <button
-            key={t.label}
-            onClick={() => setStatusFilter(t.value)}
-            className={`-mb-px border-b-2 pb-2.5 font-mono text-xs uppercase tracking-wider transition-colors ${
-              statusFilter === t.value
-                ? 'border-[#E11D48] font-semibold text-white'
-                : 'border-transparent text-zinc-500 hover:text-zinc-200'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {error && <p className="border-l-2 border-[#E11D48] pl-3 text-xs text-rose-300">{error}</p>}
+      <Tabs label="Filtrar obras por estado" value={tab} options={FILTER_TABS} onChange={setTab} />
 
       {isLoading ? (
         <ListRowSkeleton count={5} />
       ) : !data || data.content.length === 0 ? (
-        <div className="border-b border-zinc-800/80 py-16 text-center">
-          <p className="font-mono text-xs uppercase tracking-widest text-zinc-500">
-            No hay obras registradas en este filtro
-          </p>
+        <div className="space-y-3 border-b border-zinc-800/80 py-16 text-center">
+          <p className="text-sm font-medium text-zinc-200">No tenés obras en esta categoría.</p>
+          <p className="text-xs text-zinc-400">Buscá una serie o película en el catálogo para empezar tu registro.</p>
         </div>
       ) : (
         <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
@@ -201,119 +198,166 @@ export function MyListPage() {
             const canRewatch = entry.status === 'COMPLETED' && canComplete;
             const pct = total ? Math.min(100, Math.round((entry.episodesWatched / total) * 100)) : null;
             const shownTitle = formatTitle(entry.anime);
+            const isBusy = busyAnimeId === entry.anime.id;
 
             return (
-              <div key={entry.id} className="py-3.5 transition-colors hover:bg-white/[0.015]">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-3.5">
+              <div key={entry.id} className="py-4 transition-colors hover:bg-white/[0.015]">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex min-w-0 items-center gap-4">
                     <Link
                       to={`/anime/${entry.anime.id}`}
-                      className="h-14 w-10 shrink-0 overflow-hidden rounded-[3px] bg-[#111114] ring-1 ring-white/10"
+                      className="h-16 w-11 shrink-0 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/10"
                     >
                       <CoverImage src={entry.anime.coverImageUrl} title={shownTitle} compact />
                     </Link>
 
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={`/anime/${entry.anime.id}`}
-                          className="truncate text-sm font-medium text-white transition-colors hover:text-[#E11D48]"
+                          className="truncate text-sm font-semibold text-white transition-colors hover:text-[#E11D48]"
                         >
                           {shownTitle}
                         </Link>
                         {entry.rewatchActive && (
-                          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E11D48]">
-                            [REWATCH]
+                          <span className="rounded-[3px] border border-[#E11D48]/50 bg-[#E11D48]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-rose-200">
+                            Repitiendo
                           </span>
                         )}
                         {entry.rewatchCount > 0 && (
-                          <span className="font-mono text-[10px] text-zinc-500">×{entry.rewatchCount}</span>
+                          <span className="font-mono text-[11px] text-zinc-400">
+                            ({entry.rewatchCount} {entry.rewatchCount === 1 ? 'repetición' : 'repeticiones'})
+                          </span>
                         )}
                       </div>
 
-                      <div className="mt-1.5 flex items-center gap-3">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                          {entry.anime.format} · {STATUS_LABELS[entry.status]}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <WatchStatusBadge status={entry.status} />
+                        <span className="font-mono text-[11px] uppercase text-zinc-400">{entry.anime.format}</span>
                         {pct !== null && (
-                          <div className="h-[2px] w-28 bg-zinc-800">
-                            <div className="h-full bg-[#E11D48]" style={{ width: `${pct}%` }} />
+                          <div className="h-1 w-28 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+                            <div className="h-full bg-[#E11D48] transition-all" style={{ width: `${pct}%` }} />
                           </div>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Compact Ledger Controls */}
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <EpisodeProgressControl
                       episodesWatched={entry.episodesWatched}
                       totalEpisodes={total}
-                      onDecrement={() => void runAction(() => api.updateProgress(entry.anime.id, 'DECREMENT'))}
-                      onIncrement={() => void runAction(() => api.updateProgress(entry.anime.id, 'INCREMENT'))}
-                      onSet={(target) => void runAction(() => api.updateProgress(entry.anime.id, 'SET', target))}
-                    />
-
-                    <select
-                      aria-label="Estado"
-                      value={entry.status}
-                      onChange={(e) =>
-                        void runAction(() =>
-                          api.updateEntry(entry.anime.id, { status: e.target.value as WatchStatus }),
+                      busy={isBusy}
+                      onDecrement={() =>
+                        void runAction(
+                          entry.anime.id,
+                          () => api.updateProgress(entry.anime.id, 'DECREMENT'),
+                          `Progreso actualizado en "${shownTitle}".`,
                         )
                       }
-                      className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2 py-1.5 font-mono text-[11px] text-zinc-300"
+                      onIncrement={() =>
+                        void runAction(
+                          entry.anime.id,
+                          () => api.updateProgress(entry.anime.id, 'INCREMENT'),
+                          `+1 episodio registrado en "${shownTitle}".`,
+                        )
+                      }
+                      onSet={(target) =>
+                        void runAction(
+                          entry.anime.id,
+                          () => api.updateProgress(entry.anime.id, 'SET', target),
+                          `Progreso actualizado a ${target} episodios.`,
+                        )
+                      }
+                    />
+
+                    <SelectField
+                      label={`Estado de ${shownTitle}`}
+                      hideLabel
+                      compact
+                      disabled={isBusy}
+                      value={entry.status}
+                      onChange={(e) =>
+                        void runAction(
+                          entry.anime.id,
+                          () => api.updateEntry(entry.anime.id, { status: e.target.value as WatchStatus }),
+                          `Estado actualizado en "${shownTitle}".`,
+                        )
+                      }
                     >
                       <option value="WATCHING">Viendo</option>
                       <option value="PLANNING">Planificado</option>
                       <option value="COMPLETED" disabled={!canComplete}>
-                        Completado
+                        Completado {!canComplete ? '(en emisión)' : ''}
                       </option>
-                      <option value="ON_HOLD">Pausado</option>
+                      <option value="ON_HOLD">En pausa</option>
                       <option value="DROPPED">Abandonado</option>
-                    </select>
+                    </SelectField>
 
-                    <select
-                      aria-label="Nota"
+                    <SelectField
+                      label={`Calificación de ${shownTitle}`}
+                      hideLabel
+                      compact
+                      disabled={isBusy}
                       value={entry.score ?? ''}
-                      onChange={(e) =>
-                        void runAction(() =>
-                          api.updateEntry(entry.anime.id, {
-                            score: e.target.value ? Number(e.target.value) : null,
-                          }),
-                        )
-                      }
-                      className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2 py-1.5 font-mono text-[11px] text-zinc-200"
+                      onChange={(e) => {
+                        const nextScore = e.target.value ? Number(e.target.value) : null;
+                        void runAction(
+                          entry.anime.id,
+                          () => api.updateEntry(entry.anime.id, { score: nextScore }),
+                          nextScore ? `Calificación ★ ${nextScore} guardada.` : 'Calificación quitada.',
+                        );
+                      }}
                     >
-                      <option value="">—</option>
+                      <option value="">Sin nota</option>
                       {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
                         <option key={n} value={n}>
                           ★ {n}
                         </option>
                       ))}
-                    </select>
+                    </SelectField>
 
-                    {canRewatch && (
-                      <button
-                        onClick={() => void runAction(() => api.startRewatch(entry.anime.id))}
-                        className="rounded-[3px] border border-zinc-800 bg-[#111114] p-1.5 text-zinc-400 hover:border-zinc-600 hover:text-white"
-                        title="Iniciar rewatch (RN-011)"
+                    {canRewatch && !entry.rewatchActive && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isBusy}
+                        title="Volver a ver desde el episodio 0 conservando tu historial"
+                        leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                        onClick={() =>
+                          void runAction(
+                            entry.anime.id,
+                            () => api.startRewatch(entry.anime.id),
+                            `Iniciaste una nueva repetición de "${shownTitle}".`,
+                          )
+                        }
                       >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </button>
+                        Repetir
+                      </Button>
                     )}
 
                     {entry.rewatchActive && (
-                      <button
-                        onClick={() => void runAction(() => api.cancelRewatch(entry.anime.id))}
-                        className="rounded-[3px] border border-[#E11D48]/50 bg-[#111114] p-1.5 text-[#E11D48] hover:bg-[#E11D48] hover:text-white"
-                        title="Cancelar rewatch (RN-028)"
+                      <Button
+                        variant="secondary"
+                        tone="danger"
+                        size="sm"
+                        disabled={isBusy}
+                        title="Cancelar la repetición actual"
+                        leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                        onClick={() =>
+                          void runAction(
+                            entry.anime.id,
+                            () => api.cancelRewatch(entry.anime.id),
+                            'Repetición cancelada.',
+                          )
+                        }
                       >
-                        <XCircle className="h-3.5 w-3.5" />
-                      </button>
+                        Cancelar rep.
+                      </Button>
                     )}
 
                     <button
+                      type="button"
                       onClick={() => {
                         if (editingNoteId === entry.id) {
                           setEditingNoteId(null);
@@ -322,22 +366,24 @@ export function MyListPage() {
                           setNoteDraft(entry.notes ?? '');
                         }
                       }}
-                      aria-label="Notas privadas"
-                      className={`rounded-[3px] border p-1.5 transition-colors ${
+                      aria-label={`Nota personal de ${shownTitle}`}
+                      aria-expanded={editingNoteId === entry.id}
+                      title={entry.notes ? 'Ver o editar tu nota personal' : 'Agregar nota personal'}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-[4px] border transition-all active:scale-95 ${
                         entry.notes
-                          ? 'border-[#E11D48]/50 bg-[#E11D48]/10 text-[#E11D48]'
-                          : 'border-zinc-800 bg-[#111114] text-zinc-500 hover:text-white'
+                          ? 'border-[#E11D48]/60 bg-[#E11D48]/15 text-rose-200'
+                          : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-600 hover:text-white'
                       }`}
-                      title="Notas privadas"
                     >
                       <StickyNote className="h-3.5 w-3.5" />
                     </button>
 
                     <button
-                      onClick={() => handleDelete(entry)}
-                      aria-label="Eliminar de mi lista"
-                      className="rounded-[3px] border border-zinc-800 bg-[#111114] p-1.5 text-zinc-500 transition-colors hover:border-red-500/60 hover:text-red-400"
-                      title="Eliminar (RN-026)"
+                      type="button"
+                      onClick={() => setEntryToDelete(entry)}
+                      aria-label={`Quitar ${shownTitle} de tu lista`}
+                      title="Quitar de mi lista"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-zinc-800 bg-[#111114] text-zinc-400 transition-all hover:border-red-500/60 hover:text-red-300 active:scale-95"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -345,32 +391,36 @@ export function MyListPage() {
                 </div>
 
                 {editingNoteId === entry.id && (
-                  <div className="mt-3 flex flex-col gap-2 pl-13.5">
-                    <textarea
-                      aria-label="Nota personal"
+                  <div className="mt-4 space-y-3 rounded-[4px] border border-zinc-800 bg-[#111114]/60 p-4 sm:ml-15">
+                    <TextArea
+                      label="Nota personal"
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       maxLength={500}
                       rows={2}
-                      placeholder="Nota personal (solo visible según tu configuración RN-025)..."
-                      className="w-full rounded-[3px] border border-zinc-800 bg-[#111114] p-2.5 text-xs text-white"
+                      placeholder="Anotá qué te pareció, por dónde vas o recordatorios personales..."
+                      hint="La visibilidad de tus notas se controla desde Ajustes."
                     />
                     <div className="flex justify-end gap-2">
-                      <button
-                        onClick={() => setEditingNoteId(null)}
-                        className="px-2.5 py-1 font-mono text-[11px] uppercase text-zinc-500 hover:text-white"
-                      >
+                      <Button variant="secondary" size="sm" onClick={() => setEditingNoteId(null)} disabled={isBusy}>
                         Cancelar
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={isBusy}
+                        loadingText="Guardando..."
                         onClick={async () => {
-                          await runAction(() => api.updateEntry(entry.anime.id, { notes: noteDraft || null }));
+                          await runAction(
+                            entry.anime.id,
+                            () => api.updateEntry(entry.anime.id, { notes: noteDraft.trim() || null }),
+                            'Nota personal guardada.',
+                          );
                           setEditingNoteId(null);
                         }}
-                        className="rounded-[3px] bg-[#E11D48] px-3 py-1 font-mono text-[11px] font-semibold uppercase text-white hover:bg-rose-500"
                       >
-                        Guardar
-                      </button>
+                        Guardar nota
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -379,6 +429,29 @@ export function MyListPage() {
           })}
         </div>
       )}
+
+      <ConfirmModal
+        open={entryToDelete !== null}
+        title="¿Quitar esta obra de tu lista?"
+        description={
+          entryToDelete
+            ? `Se eliminarán tu progreso de episodios, calificación y notas personales de "${formatTitle(entryToDelete.anime)}". Podrás volver a agregarla cuando quieras.`
+            : ''
+        }
+        confirmLabel="Quitar de mi lista"
+        loading={entryToDelete !== null && busyAnimeId === entryToDelete.anime.id}
+        onCancel={() => setEntryToDelete(null)}
+        onConfirm={async () => {
+          if (!entryToDelete) return;
+          const target = entryToDelete;
+          await runAction(
+            target.anime.id,
+            () => api.deleteEntry(target.anime.id),
+            `"${formatTitle(target.anime)}" se quitó de tu lista.`,
+          );
+          setEntryToDelete(null);
+        }}
+      />
     </div>
   );
 }

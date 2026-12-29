@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { AnimeSummary } from '../api/types';
 import { useI18n } from '../i18n/I18nContext';
 import { CoverImage } from './CoverImage';
 
-export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: React.ReactNode }) {
+export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: ReactNode }) {
   const { formatTitle } = useI18n();
   const shownTitle = formatTitle(anime);
   const rating = anime.amaneScore ?? anime.globalScore;
@@ -21,15 +22,15 @@ export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: Rea
         />
 
         {anime.airingStatus === 'AIRING' && (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-[2px] bg-[#09090B]/90 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-white ring-1 ring-white/15">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E11D48]" />
-            AIR
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-[3px] bg-[#09090B]/95 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white ring-1 ring-white/15">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E11D48]" aria-hidden="true" />
+            En emisión
           </span>
         )}
 
         {rating != null && (
-          <span className="absolute bottom-2 right-2 rounded-[2px] bg-[#09090B]/90 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-100 ring-1 ring-white/15">
-            {rating.toFixed(1)}
+          <span className="absolute bottom-2 right-2 rounded-[3px] bg-[#09090B]/95 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-100 ring-1 ring-white/15">
+            ★ {rating.toFixed(1)}
           </span>
         )}
       </Link>
@@ -43,10 +44,10 @@ export function AnimeCard({ anime, footer }: { anime: AnimeSummary; footer?: Rea
           >
             {shownTitle}
           </Link>
-          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+          <p className="mt-0.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
             {anime.format}
             {' · '}
-            {anime.totalEpisodes ? `${anime.totalEpisodes} EPS` : 'OPEN'}
+            {anime.totalEpisodes ? `${anime.totalEpisodes} eps` : 'Abierto'}
             {anime.seasonYear ? ` · ${anime.seasonYear}` : ''}
           </p>
         </div>

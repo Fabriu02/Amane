@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { Layout } from './components/Layout';
 import { AnimeGridSkeleton } from './components/Skeletons';
+import { ToastProvider } from './components/ui';
 import { I18nProvider } from './i18n/I18nContext';
 import { AnimeDetailPage } from './pages/AnimeDetailPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
@@ -38,7 +39,7 @@ function AppRoutes() {
     );
   }
 
-  // Enforce ADR-007 account lifecycle gates in UI
+  // Enforce ADR-007 account lifecycle gates in UI (Feedback Nivel 5: Full Page)
   if (user?.accountStatus === 'PENDING_ONBOARDING') {
     return (
       <Layout>
@@ -83,11 +84,13 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </AuthProvider>
+        </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>
   );

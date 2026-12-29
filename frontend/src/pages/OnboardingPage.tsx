@@ -1,112 +1,114 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { Button, TextInput, ToggleSwitch, useToast } from '../components/ui';
+
+const USERNAME_REGEX = /^[a-zA-Z0-9]{3,20}$/;
 
 export function OnboardingPage() {
   const { refreshUser, logout } = useAuth();
+  const { notify } = useToast();
+
   const [username, setUsername] = useState('');
   const [emailRecommendations, setEmailRecommendations] = useState(false);
   const [emailFriendRequests, setEmailFriendRequests] = useState(false);
   const [emailSequels, setEmailSequels] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const trimmed = username.trim();
+  const inlineError =
+    trimmed.length > 0 && !USERNAME_REGEX.test(trimmed)
+      ? trimmed.length < 3
+        ? 'Debe tener al menos 3 caracteres.'
+        : trimmed.length > 20
+          ? 'No puede superar los 20 caracteres.'
+          : 'Usá únicamente letras (A-Z) y números (0-9), sin espacios ni símbolos.'
+      : null;
+
+  const isValid = USERNAME_REGEX.test(trimmed);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
+    if (!isValid) return;
+    setServerError(null);
     setSubmitting(true);
     try {
-      await api.completeOnboarding(username.trim(), {
+      await api.completeOnboarding(trimmed, {
         emailRecommendations,
         emailFriendRequests,
         emailSequels,
       });
       await refreshUser();
+      notify(`¡Bienvenido a Amane, @${trimmed}!`, 'success');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo completar el onboarding.');
+      setServerError(err instanceof Error ? err.message : 'No pudimos activar tu cuenta. Probá con otro usuario.');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6 border-t-2 border-[#E11D48] pt-6">
+    <div className="mx-auto max-w-md space-y-6 rounded-[6px] border border-zinc-800 bg-[#111114]/60 p-6">
       <div>
-        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Activación de cuenta</p>
-        <h1 className="mt-1 font-display text-2xl font-bold text-white">Elegí tu identificador</h1>
-        <p className="mt-1 text-xs text-zinc-400">
-          Tu `@username` será tu dirección única para compartir listas y recibir recomendaciones (RN-016).
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#E11D48]">Paso único · Alta inicial</p>
+        <h1 className="mt-1 font-display text-2xl font-bold text-white">Elegí tu nombre de usuario</h1>
+        <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+          Tu `@usuario` será tu dirección pública para compartir tu lista y recibir recomendaciones de amigos.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div>
-          <label htmlFor="onboarding-username" className="block font-mono text-[11px] uppercase text-zinc-400">
-            Username
-          </label>
-          <input
-            id="onboarding-username"
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Sakura01"
-            pattern="^[a-zA-Z0-9]{3,20}$"
-            required
-            className="mt-1.5 w-full rounded-[4px] border border-zinc-800 bg-[#111114] px-3 py-2 font-mono text-sm text-white placeholder-zinc-600 focus:border-[#E11D48]"
-          />
-          <p className="mt-1 text-[11px] text-zinc-500">3 a 20 caracteres alfanuméricos.</p>
-        </div>
+        <TextInput
+          label="Nombre de usuario"
+          required
+          autoComplete="username"
+          value={username}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            if (serverError) setServerError(null);
+          }}
+          placeholder="Ej.: Sakura01"
+          hint="Entre 3 y 20 letras o números, sin espacios."
+          error={inlineError ?? serverError}
+        />
 
-        <div className="space-y-2.5 border-y border-zinc-800/90 py-4">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-300">
-            Notificaciones por email (Opt-In · RN-018)
-          </p>
-          <label className="flex items-center gap-2.5 text-xs text-zinc-400">
-            <input
-              type="checkbox"
+        <div className="space-y-2 border-y border-zinc-800/90 py-4">
+          <p className="text-xs font-semibold text-zinc-200">Avisos opcionales por correo electrónico</p>
+          <p className="text-[11px] text-zinc-400">Están desactivados por defecto. Podés cambiarlos cuando quieras.</p>
+          <div className="divide-y divide-zinc-800/70 pt-1">
+            <ToggleSwitch
+              label="Recomendaciones directas"
               checked={emailRecommendations}
-              onChange={(e) => setEmailRecommendations(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#E11D48]"
+              onChange={setEmailRecommendations}
             />
-            Recomendaciones directas
-          </label>
-          <label className="flex items-center gap-2.5 text-xs text-zinc-400">
-            <input
-              type="checkbox"
+            <ToggleSwitch
+              label="Solicitudes de amistad"
               checked={emailFriendRequests}
-              onChange={(e) => setEmailFriendRequests(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#E11D48]"
+              onChange={setEmailFriendRequests}
             />
-            Solicitudes de amistad
-          </label>
-          <label className="flex items-center gap-2.5 text-xs text-zinc-400">
-            <input
-              type="checkbox"
+            <ToggleSwitch
+              label="Secuelas y nuevas temporadas"
               checked={emailSequels}
-              onChange={(e) => setEmailSequels(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#E11D48]"
+              onChange={setEmailSequels}
             />
-            Secuelas y nuevas temporadas
-          </label>
+          </div>
         </div>
 
-        {error && <p className="border-l-2 border-[#E11D48] pl-3 text-xs text-rose-300">{error}</p>}
-
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="font-mono text-xs text-zinc-500 hover:text-zinc-200"
-          >
-            Salir
-          </button>
-          <button
+        <div className="flex items-center justify-between gap-3">
+          <Button variant="tertiary" onClick={() => void logout()} disabled={submitting}>
+            Cerrar sesión
+          </Button>
+          <Button
             type="submit"
-            disabled={submitting}
-            className="rounded-[4px] bg-[#E11D48] px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+            variant="primary"
+            loading={submitting}
+            loadingText="Activando..."
+            disabled={!isValid}
+            disabledReason="Ingresá un nombre de usuario válido (3 a 20 letras o números)"
           >
-            {submitting ? 'Activando...' : 'Continuar'}
-          </button>
+            Activar cuenta
+          </Button>
         </div>
       </form>
     </div>

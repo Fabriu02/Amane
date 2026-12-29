@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Search, X } from 'lucide-react';
+import { ArrowUpRight, Info, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { AnimeCard } from '../components/AnimeCard';
 import { CoverImage } from '../components/CoverImage';
 import { AnimeGridSkeleton } from '../components/Skeletons';
+import { Button, TextInput } from '../components/ui';
 import { useI18n } from '../i18n/I18nContext';
 
 const FORMATS: Array<{ value: '' | AnimeFormat; label: string }> = [
@@ -30,10 +31,12 @@ export function ExplorePage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(rawQuery.trim());
-    }, 450);
+    }, 400);
     return () => clearTimeout(timer);
   }, [rawQuery]);
 
+  const trimmedLength = rawQuery.trim().length;
+  const searchTooShort = trimmedLength > 0 && trimmedLength < 3;
   const isSearching = debouncedQuery.length >= 3 || format !== '';
 
   const { data: searchData, isFetching: searchLoading } = useQuery({
@@ -69,84 +72,98 @@ export function ExplorePage() {
 
   return (
     <div className="space-y-12">
-      {/* Swiss Command & Filter Bar */}
-      <div className="flex flex-col gap-4 border-b border-zinc-800/90 pb-5 md:flex-row md:items-center md:justify-between">
-        <div className="relative flex-1 md:max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-          <input
-            type="text"
-            aria-label={t.searchPlaceholder}
+      {/* Barra de búsqueda con Label siempre visible (DdS Componentes de Entrada pág. 16) */}
+      <section className="flex flex-col gap-4 border-b border-zinc-800/90 pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex-1 lg:max-w-md">
+          <TextInput
+            label={t.searchLabel}
             value={rawQuery}
             onChange={(e) => setRawQuery(e.target.value)}
             placeholder={t.searchPlaceholder}
-            className="w-full rounded-[4px] border border-zinc-800 bg-[#111114] py-2 pl-9 pr-8 text-xs text-white placeholder-zinc-500 transition-colors focus:border-[#E11D48]"
+            leftIcon={<Search className="h-4 w-4" />}
+            hint={
+              searchTooShort
+                ? `Escribí ${3 - trimmedLength} letra${3 - trimmedLength === 1 ? '' : 's'} más para iniciar la búsqueda.`
+                : undefined
+            }
+            rightSlot={
+              rawQuery ? (
+                <button
+                  type="button"
+                  aria-label="Limpiar búsqueda"
+                  onClick={() => setRawQuery('')}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null
+            }
           />
-          {rawQuery && (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={() => setRawQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
-          {FORMATS.map((f) => (
-            <button
-              key={f.label}
-              onClick={() => setFormat(f.value)}
-              className={`rounded-[3px] px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider transition-colors ${
-                format === f.value
-                  ? 'bg-[#E11D48] font-semibold text-white'
-                  : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="space-y-1.5">
+          <span className="block text-xs font-medium text-zinc-300">Formato</span>
+          <div role="group" aria-label="Filtrar por formato" className="flex flex-wrap items-center gap-1">
+            {FORMATS.map((f) => (
+              <button
+                key={f.label}
+                type="button"
+                aria-pressed={format === f.value}
+                onClick={() => setFormat(f.value)}
+                className={`min-h-8 rounded-[4px] px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all active:scale-[0.98] ${
+                  format === f.value
+                    ? 'bg-[#E11D48] font-semibold text-white'
+                    : 'border border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-600 hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-
-      {rawQuery.trim().length > 0 && rawQuery.trim().length < 3 && (
-        <p className="-mt-8 font-mono text-[11px] text-zinc-500">Ingresá al menos 3 caracteres para buscar.</p>
-      )}
+      </section>
 
       {catalogDegraded && (
-        <div className="border-l-2 border-amber-500 bg-zinc-900/60 px-4 py-2.5 font-mono text-xs text-amber-200">
-          MODO CACHÉ LOCAL — AniList temporalmente no disponible; sirviendo catálogo desde PostgreSQL (ADR-003).
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-[4px] border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs text-amber-100"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+          <p>
+            El proveedor externo responde con demora. Estás viendo los títulos guardados en Amane mientras se restablece
+            la conexión.
+          </p>
         </div>
       )}
 
       {isSearching ? (
         <section className="space-y-6">
-          <div className="flex items-baseline justify-between border-b border-zinc-800/90 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-4">
             <div className="flex items-baseline gap-3">
-              <span className="font-mono text-xs text-[#E11D48]">00</span>
-              <h1 className="font-display text-xl font-bold tracking-tight text-white">Búsqueda</h1>
-              <span className="font-mono text-xs text-zinc-500">
-                {searchLoading ? 'consultando...' : `${searchData?.totalElements ?? 0} obras`}
+              <h1 className="font-display text-xl font-bold tracking-tight text-white">Resultados</h1>
+              <span className="font-mono text-xs text-zinc-400">
+                {searchLoading ? 'Buscando...' : `${searchData?.totalElements ?? 0} obras encontradas`}
               </span>
             </div>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setRawQuery('');
                 setFormat('');
               }}
-              className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 hover:text-[#E11D48]"
             >
-              Restablecer
-            </button>
+              Limpiar filtros
+            </Button>
           </div>
 
           {searchLoading && !searchData ? (
             <AnimeGridSkeleton count={6} />
           ) : searchData && searchData.content.length === 0 ? (
-            <p className="py-16 text-center font-mono text-xs uppercase tracking-widest text-zinc-500">
-              Sin coincidencias para el filtro actual
-            </p>
+            <div className="space-y-3 py-16 text-center">
+              <p className="text-sm font-medium text-zinc-200">No encontramos obras con esos criterios.</p>
+              <p className="text-xs text-zinc-400">Probá con el título original en japonés o quitá el filtro de formato.</p>
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
               {searchData?.content.map((anime) => (
@@ -157,19 +174,18 @@ export function ExplorePage() {
         </section>
       ) : (
         <>
-          {/* Editorial Spotlight (#1 Real Live Anime) */}
           {spotlight && (
-            <section className="grid gap-6 border-b border-zinc-800/90 pb-10 md:grid-cols-[140px_1fr_auto] md:items-end">
+            <section className="grid gap-6 border-b border-zinc-800/90 pb-10 md:grid-cols-[144px_1fr_auto] md:items-end">
               <Link
                 to={`/anime/${spotlight.id}`}
-                className="aspect-[2/3] w-32 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/15 transition-all hover:ring-[#E11D48] md:w-full"
+                className="aspect-[2/3] w-36 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/15 transition-all hover:ring-[#E11D48] md:w-full"
               >
                 <CoverImage src={spotlight.coverImageUrl} title={formatTitle(spotlight)} />
               </Link>
 
               <div className="space-y-3">
-                <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">
-                  <span className="text-[#E11D48]">#01 TENDENCIA</span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">
+                  <span className="font-semibold text-[#E11D48]">#01 DESTACADO HOY</span>
                   <span>/</span>
                   <span>{spotlight.format}</span>
                   {spotlight.seasonYear && (
@@ -181,14 +197,14 @@ export function ExplorePage() {
                   {(spotlight.amaneScore ?? spotlight.globalScore) != null && (
                     <>
                       <span>/</span>
-                      <span className="text-zinc-200">
+                      <span className="text-zinc-100">
                         ★ {(spotlight.amaneScore ?? spotlight.globalScore ?? 0).toFixed(1)}
                       </span>
                     </>
                   )}
                 </div>
 
-                <Link to={`/anime/${spotlight.id}`} className="block group">
+                <Link to={`/anime/${spotlight.id}`} className="group block">
                   <h1 className="font-display text-2xl font-bold leading-tight text-white transition-colors group-hover:text-[#E11D48] sm:text-4xl">
                     {formatTitle(spotlight)}
                   </h1>
@@ -197,36 +213,33 @@ export function ExplorePage() {
                 <div className="flex flex-wrap items-center gap-4 pt-1">
                   <Link
                     to={`/anime/${spotlight.id}`}
-                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-white hover:text-[#E11D48]"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[4px] border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
                   >
-                    Abrir ficha
+                    <span>Ver ficha completa</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </Link>
-                  <span className="font-mono text-xs text-zinc-500">
-                    {spotlight.totalEpisodes ? `${spotlight.totalEpisodes} episodios` : 'Emisión en curso'}
+                  <span className="font-mono text-xs text-zinc-400">
+                    {spotlight.totalEpisodes ? `${spotlight.totalEpisodes} episodios` : 'En emisión'}
                   </span>
                 </div>
               </div>
 
               {!user && (
-                <div className="border-t border-zinc-800 pt-4 md:max-w-[230px] md:border-l md:border-t-0 md:pl-6 md:pt-0">
-                  <p className="text-xs leading-relaxed text-zinc-400">
-                    Llevá tu registro de episodios al día y recibí recomendaciones directas de tus amigos.
+                <div className="space-y-3 border-t border-zinc-800 pt-4 md:max-w-[240px] md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                  <p className="text-xs leading-relaxed text-zinc-300">
+                    Llevá tu registro de episodios al día y compartí recomendaciones directas con tus amigos.
                   </p>
-                  <button
-                    onClick={() => void loginWithOidc()}
-                    className="mt-3 w-full rounded-[4px] bg-[#E11D48] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500"
-                  >
+                  <Button variant="primary" fullWidth onClick={() => void loginWithOidc()}>
                     Iniciar sesión
-                  </button>
+                  </Button>
                 </div>
               )}
             </section>
           )}
 
           {communityTop && communityTop.items.length > 0 && (
-            <section className="space-y-5">
-              <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-2.5">
+            <section className="space-y-6">
+              <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-3">
                 <span className="font-mono text-xs text-[#E11D48]">01</span>
                 <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
                   {t.communityTopTitle}
@@ -240,8 +253,8 @@ export function ExplorePage() {
             </section>
           )}
 
-          <section className="space-y-5">
-            <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-2.5">
+          <section className="space-y-6">
+            <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-3">
               <span className="font-mono text-xs text-[#E11D48]">
                 {communityTop && communityTop.items.length > 0 ? '02' : '01'}
               </span>
@@ -260,8 +273,8 @@ export function ExplorePage() {
             )}
           </section>
 
-          <section className="space-y-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-zinc-800/90 pb-2.5">
+          <section className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-3">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs text-[#E11D48]">
                   {communityTop && communityTop.items.length > 0 ? '03' : '02'}
@@ -269,31 +282,35 @@ export function ExplorePage() {
                 <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
                   {t.seasonalTitle}
                 </h2>
-                <span className="font-mono text-xs text-zinc-500">
+                <span className="font-mono text-xs text-zinc-400">
                   {seasonal?.season ?? 'FALL'} {seasonal?.seasonYear ?? 2026}
                 </span>
               </div>
 
-              <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-wider">
+              <div role="group" aria-label="Ordenar temporada" className="flex items-center gap-2 font-mono text-xs">
                 <button
+                  type="button"
+                  aria-pressed={seasonalSort === 'POPULARITY'}
                   onClick={() => setSeasonalSort('POPULARITY')}
-                  className={
+                  className={`min-h-8 px-2 transition-colors ${
                     seasonalSort === 'POPULARITY'
-                      ? 'border-b border-[#E11D48] pb-0.5 font-semibold text-white'
-                      : 'text-zinc-500 hover:text-zinc-200'
-                  }
+                      ? 'border-b-2 border-[#E11D48] font-semibold text-white'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
                 >
-                  Popularidad
+                  Más populares
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={seasonalSort === 'SCORE'}
                   onClick={() => setSeasonalSort('SCORE')}
-                  className={
+                  className={`min-h-8 px-2 transition-colors ${
                     seasonalSort === 'SCORE'
-                      ? 'border-b border-[#E11D48] pb-0.5 font-semibold text-white'
-                      : 'text-zinc-500 hover:text-zinc-200'
-                  }
+                      ? 'border-b-2 border-[#E11D48] font-semibold text-white'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
                 >
-                  Nota
+                  Mejor nota
                 </button>
               </div>
             </div>
