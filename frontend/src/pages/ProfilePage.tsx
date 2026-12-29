@@ -1,17 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  Calendar,
-  Edit3,
-  Eye,
-  Film,
-  Globe,
-  ListChecks,
-  Lock,
-  RotateCcw,
-  Settings,
-  Star,
-  Users,
-} from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -31,30 +19,11 @@ const TABS: Array<{ value: '' | WatchStatus; label: string }> = [
   { value: 'DROPPED', label: 'Abandonado' },
 ];
 
-function VisibilityBadge({ visibility }: { visibility: Visibility }) {
-  if (visibility === 'PUBLIC') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-        <Globe className="h-3 w-3" />
-        Lista pública
-      </span>
-    );
-  }
-  if (visibility === 'FRIENDS_ONLY') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-xs font-medium text-rose-300">
-        <Users className="h-3 w-3" />
-        Solo amigos
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-zinc-800/80 px-2.5 py-0.5 text-xs font-medium text-zinc-300">
-      <Lock className="h-3 w-3" />
-      Lista privada
-    </span>
-  );
-}
+const VISIBILITY_LABEL: Record<Visibility, string> = {
+  PUBLIC: 'LISTA PÚBLICA',
+  FRIENDS_ONLY: 'SOLO AMIGOS',
+  PRIVATE: 'PRIVADA',
+};
 
 export function ProfilePage() {
   const { username: routeUsername } = useParams<{ username?: string }>();
@@ -94,16 +63,12 @@ export function ProfilePage() {
 
   if (profileError || !profile) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-white/[0.07] bg-zinc-900/50 p-10 text-center">
-        <p className="font-display text-lg font-bold text-white">Usuario no encontrado</p>
-        <p className="mt-1 text-xs text-zinc-400">
-          El perfil @{targetUsername} no existe o no está disponible (RN-020 / RN-031).
+      <div className="py-16 text-center">
+        <p className="font-mono text-xs uppercase tracking-widest text-zinc-500">
+          404 · Perfil @{targetUsername} no encontrado (RN-020 / RN-031)
         </p>
-        <Link
-          to="/"
-          className="mt-4 inline-block rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500"
-        >
-          Volver al inicio
+        <Link to="/" className="mt-4 inline-block font-mono text-xs text-[#E11D48] hover:underline">
+          ← Volver al catálogo
         </Link>
       </div>
     );
@@ -113,214 +78,138 @@ export function ProfilePage() {
     listError instanceof ApiError && (listError.status === 403 || listError.errorCode === 'LIST_PRIVATE');
 
   return (
-    <div className="space-y-8">
-      {/* Header del perfil */}
-      <section className="rounded-3xl border border-white/[0.08] bg-gradient-to-br from-zinc-900/95 via-zinc-900/70 to-rose-950/30 p-6 shadow-xl">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-rose-700 font-display text-2xl font-extrabold text-white shadow-lg shadow-rose-600/25">
-              {profile.username.charAt(0).toUpperCase()}
+    <div className="space-y-10">
+      {/* Swiss Editorial Profile Masthead */}
+      <header className="space-y-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+              <span className="text-[#E11D48]">{VISIBILITY_LABEL[profile.listVisibility]}</span>
+              <span>/</span>
+              <span>DESDE {new Date(profile.createdAt).toLocaleDateString()}</span>
             </div>
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-2xl font-extrabold text-white">@{profile.username}</h1>
-                <VisibilityBadge visibility={profile.listVisibility} />
-                {isOwnProfile && (
-                  <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300">
-                    Tu perfil
-                  </span>
-                )}
-              </div>
-              <p className="text-sm text-zinc-300">
-                {profile.bio ? (
-                  profile.bio
-                ) : (
-                  <span className="italic text-zinc-500">Sin biografía configurada todavía.</span>
-                )}
-              </p>
-              <p className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
-                <Calendar className="h-3.5 w-3.5 text-rose-400" />
-                Miembro desde {new Date(profile.createdAt).toLocaleDateString()}
-              </p>
-            </div>
+            <h1 className="font-display text-3xl font-bold text-white">@{profile.username}</h1>
+            {profile.bio && <p className="max-w-2xl text-sm text-zinc-400">{profile.bio}</p>}
           </div>
 
           {isOwnProfile && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <Link
                 to="/list"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md shadow-rose-600/25 transition-colors hover:bg-rose-500"
+                className="rounded-[4px] bg-[#E11D48] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
               >
-                <Edit3 className="h-3.5 w-3.5" />
-                Gestionar Mi Lista
+                Editar lista
               </Link>
               <Link
                 to="/settings"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-rose-500/50 hover:text-white"
+                className="rounded-[4px] border border-zinc-800 bg-[#111114] px-3.5 py-1.5 text-xs text-zinc-300 hover:border-zinc-600 hover:text-white"
               >
-                <Settings className="h-3.5 w-3.5" />
-                Editar perfil y privacidad
+                Ajustes
               </Link>
             </div>
           )}
         </div>
 
-        {/* Estadísticas del Tracker */}
+        {/* 6-Column Typographic Stat Strip (Zero decorative icons) */}
         {!isListPrivate && (
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <ListChecks className="h-3.5 w-3.5 text-rose-400" />
-                Total en lista
-              </div>
-              <p className="mt-1 font-mono text-xl font-bold text-white">{profile.stats.totalEntries}</p>
+          <div className="grid grid-cols-2 gap-y-5 border-y border-zinc-800/90 py-5 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-zinc-800/90">
+            <div className="lg:pr-5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500">Obras</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-white">{profile.stats.totalEntries}</p>
             </div>
-            <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <Eye className="h-3.5 w-3.5 text-sky-400" />
-                Viendo
-              </div>
-              <p className="mt-1 font-mono text-xl font-bold text-white">{profile.stats.watchingCount}</p>
+            <div className="lg:px-5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500">Viendo</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-white">{profile.stats.watchingCount}</p>
             </div>
-            <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <Film className="h-3.5 w-3.5 text-emerald-400" />
-                Completados
-              </div>
-              <p className="mt-1 font-mono text-xl font-bold text-white">{profile.stats.completedCount}</p>
+            <div className="lg:px-5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500">Completadas</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-white">{profile.stats.completedCount}</p>
             </div>
-            <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <Film className="h-3.5 w-3.5 text-rose-300" />
-                Episodios vistos
-              </div>
-              <p className="mt-1 font-mono text-xl font-bold text-white">
+            <div className="lg:px-5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500">Episodios</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-white">
                 {profile.stats.totalEpisodesWatched.toLocaleString()}
               </p>
             </div>
-            <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <RotateCcw className="h-3.5 w-3.5 text-rose-400" />
-                Rewatches
-              </div>
-              <p className="mt-1 font-mono text-xl font-bold text-white">{profile.stats.totalRewatches}</p>
+            <div className="lg:px-5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500">Rewatches</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-white">{profile.stats.totalRewatches}</p>
             </div>
-            <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                <Star className="h-3.5 w-3.5 text-amber-400" />
-                Nota media
-              </div>
-              <p className="mt-1 font-mono text-xl font-bold text-amber-300">
+            <div className="lg:pl-5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-500">Nota Media</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-[#E11D48]">
                 {profile.stats.meanScore != null ? Number(profile.stats.meanScore).toFixed(2) : '—'}
               </p>
             </div>
           </div>
         )}
-      </section>
+      </header>
 
-      {/* Lista de anime del usuario */}
+      {/* Anime Ledger */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold text-white">
-            {isOwnProfile ? 'Vista pública de tu lista' : `Lista de @${profile.username}`}
-          </h2>
-
-          {!isListPrivate && (
-            <div className="flex flex-wrap gap-1.5">
-              {TABS.map((tab) => (
-                <button
-                  key={tab.label}
-                  onClick={() => setStatusFilter(tab.value)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                    statusFilter === tab.value
-                      ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/25'
-                      : 'border border-white/[0.07] bg-zinc-900/70 text-zinc-400 hover:border-white/15 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {!isListPrivate && (
+          <div className="flex flex-wrap gap-5 border-b border-zinc-800/90">
+            {TABS.map((tab) => (
+              <button
+                key={tab.label}
+                onClick={() => setStatusFilter(tab.value)}
+                className={`-mb-px border-b-2 pb-2.5 font-mono text-xs uppercase tracking-wider transition-colors ${
+                  statusFilter === tab.value
+                    ? 'border-[#E11D48] font-semibold text-white'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {isListPrivate ? (
-          <div className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-10 text-center">
-            <Lock className="mx-auto h-8 w-8 text-zinc-500" />
-            <p className="mt-3 text-sm font-semibold text-white">Lista protegida por privacidad (RN-024)</p>
-            <p className="mt-1 text-xs text-zinc-400">
-              @{profile.username} configuró su lista como{' '}
-              {profile.listVisibility === 'FRIENDS_ONLY' ? 'exclusiva para amigos aceptados' : 'privada'}.
+          <div className="flex items-center gap-3 border-y border-zinc-800/90 py-10 text-zinc-400">
+            <Lock className="h-4 w-4 text-zinc-500" />
+            <p className="font-mono text-xs">
+              Lista restringida por configuración de privacidad ({VISIBILITY_LABEL[profile.listVisibility]} · RN-024).
             </p>
           </div>
         ) : loadingList ? (
           <ListRowSkeleton count={3} />
         ) : !listData || listData.content.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-10 text-center">
-            <p className="text-sm text-zinc-400">No hay animes registrados en este estado.</p>
-          </div>
+          <p className="py-12 text-center font-mono text-xs uppercase tracking-widest text-zinc-500">
+            Sin entradas en esta categoría
+          </p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
             {listData.content.map((entry) => {
               const total = entry.anime.totalEpisodes;
-              const pct = total ? Math.min(100, Math.round((entry.episodesWatched / total) * 100)) : null;
-
               return (
-                <div
-                  key={entry.id}
-                  className="flex items-start gap-3.5 rounded-2xl border border-white/[0.07] bg-zinc-900/55 p-3.5 transition-colors hover:border-rose-500/35 hover:bg-zinc-900/85"
-                >
-                  <Link
-                    to={`/anime/${entry.anime.id}`}
-                    className="h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-800"
-                  >
-                    <CoverImage src={entry.anime.coverImageUrl} title={formatTitle(entry.anime)} compact />
-                  </Link>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
+                <div key={entry.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <Link
+                      to={`/anime/${entry.anime.id}`}
+                      className="h-13 w-9 shrink-0 overflow-hidden rounded-[3px] bg-[#111114] ring-1 ring-white/10"
+                    >
+                      <CoverImage src={entry.anime.coverImageUrl} title={formatTitle(entry.anime)} compact />
+                    </Link>
+                    <div className="min-w-0">
                       <Link
                         to={`/anime/${entry.anime.id}`}
-                        className="line-clamp-1 text-sm font-semibold text-white transition-colors hover:text-rose-300"
+                        className="block truncate text-sm font-medium text-white hover:text-[#E11D48]"
                       >
                         {formatTitle(entry.anime)}
                       </Link>
-                      {entry.score !== null && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-amber-300">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          {entry.score}
-                        </span>
-                      )}
+                      {entry.notes && <p className="mt-0.5 line-clamp-1 text-xs text-zinc-400">“{entry.notes}”</p>}
                     </div>
+                  </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                        {entry.status}
-                      </span>
-                      <span className="font-mono text-xs text-zinc-400">
-                        {entry.episodesWatched} / {total ?? '∞'} eps
-                      </span>
-                      {entry.rewatchCount > 0 && (
-                        <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-rose-300">
-                          Rewatch ×{entry.rewatchCount}
-                        </span>
-                      )}
-                    </div>
-
-                    {pct !== null && (
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-rose-600 to-rose-400"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    )}
-
-                    {entry.notes && (
-                      <p className="mt-2 line-clamp-2 rounded-lg bg-black/40 px-2.5 py-1.5 text-xs italic text-zinc-300">
-                        “{entry.notes}”
-                      </p>
-                    )}
+                  <div className="flex shrink-0 items-center gap-5 font-mono text-xs">
+                    <span className="hidden uppercase text-zinc-500 sm:inline">{entry.status}</span>
+                    <span className="text-zinc-300">
+                      {entry.episodesWatched}/{total ?? '∞'}
+                    </span>
+                    <span className="w-10 text-right font-semibold text-white">
+                      {entry.score !== null ? `★ ${entry.score}` : '—'}
+                    </span>
                   </div>
                 </div>
               );

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Award, Flame, LogIn, Search, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api, isDemoAllowed } from '../api/client';
+import { Link } from 'react-router-dom';
+import { api } from '../api/client';
 import type { AnimeFormat } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { AnimeCard } from '../components/AnimeCard';
+import { CoverImage } from '../components/CoverImage';
 import { AnimeGridSkeleton } from '../components/Skeletons';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -18,14 +20,13 @@ const FORMATS: Array<{ value: '' | AnimeFormat; label: string }> = [
 ];
 
 export function ExplorePage() {
-  const { user, loginWithOidc, enableMockDemo } = useAuth();
-  const { t } = useI18n();
+  const { user, loginWithOidc } = useAuth();
+  const { t, formatTitle } = useI18n();
   const [rawQuery, setRawQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [format, setFormat] = useState<'' | AnimeFormat>('');
   const [seasonalSort, setSeasonalSort] = useState<'POPULARITY' | 'SCORE'>('POPULARITY');
 
-  // ADR-003: 450ms debounce + min 3 chars for search
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(rawQuery.trim());
@@ -63,123 +64,91 @@ export function ExplorePage() {
   const catalogDegraded =
     searchData?.catalogDegraded || trending?.catalogDegraded || seasonal?.catalogDegraded || false;
 
-  return (
-    <div className="space-y-9">
-      {!user && (
-        <div className="relative overflow-hidden rounded-3xl border border-rose-500/25 bg-gradient-to-br from-rose-950/45 via-zinc-900/90 to-[#070709] p-6 shadow-xl sm:p-8">
-          <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-            <div className="max-w-xl space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-rose-300">
-                <Sparkles className="h-3 w-3" />
-                Tracker minimalista &amp; descubrimiento social
-              </span>
-              <h1 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                Registrá lo que ves. Descubrí qué ver después.
-              </h1>
-              <p className="text-sm leading-relaxed text-zinc-300">
-                Sin muros ruidosos ni distracciones: progreso instantáneo de episodios, buzón directo de recomendaciones
-                entre amigos y alertas automáticas de secuelas.
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => void loginWithOidc()}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-600/25 transition-colors duration-200 hover:bg-rose-500"
-              >
-                <LogIn className="h-4 w-4" />
-                Iniciar sesión
-              </button>
-              {isDemoAllowed() && (
-                <button
-                  onClick={() => void enableMockDemo()}
-                  className="rounded-xl border border-white/10 bg-zinc-900/80 px-4 py-3 text-sm font-medium text-zinc-200 hover:border-rose-500/40"
-                >
-                  Probar Demo
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+  const spotlight = trending?.items[0];
+  const restTrending = trending?.items.slice(1, 13) ?? [];
 
-      {/* Search & Format Filter Bar */}
-      <div className="space-y-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+  return (
+    <div className="space-y-12">
+      {/* Swiss Command & Filter Bar */}
+      <div className="flex flex-col gap-4 border-b border-zinc-800/90 pb-5 md:flex-row md:items-center md:justify-between">
+        <div className="relative flex-1 md:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <input
             type="text"
             aria-label={t.searchPlaceholder}
             value={rawQuery}
             onChange={(e) => setRawQuery(e.target.value)}
             placeholder={t.searchPlaceholder}
-            className="w-full rounded-2xl border border-white/[0.08] bg-zinc-900/75 py-3.5 pl-11 pr-10 text-sm text-white placeholder-zinc-500 shadow-inner transition-colors focus:border-rose-500/70 focus:bg-zinc-900"
+            className="w-full rounded-[4px] border border-zinc-800 bg-[#111114] py-2 pl-9 pr-8 text-xs text-white placeholder-zinc-500 transition-colors focus:border-[#E11D48]"
           />
           {rawQuery && (
             <button
               type="button"
               aria-label="Limpiar búsqueda"
               onClick={() => setRawQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1">
           {FORMATS.map((f) => (
             <button
               key={f.label}
               onClick={() => setFormat(f.value)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
+              className={`rounded-[3px] px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider transition-colors ${
                 format === f.value
-                  ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/25'
-                  : 'border border-white/[0.07] bg-zinc-900/70 text-zinc-400 hover:border-white/15 hover:text-zinc-100'
+                  ? 'bg-[#E11D48] font-semibold text-white'
+                  : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
               }`}
             >
               {f.label}
             </button>
           ))}
-          {rawQuery.trim().length > 0 && rawQuery.trim().length < 3 && (
-            <span className="text-xs text-zinc-400">Escribí al menos 3 caracteres para buscar...</span>
-          )}
         </div>
       </div>
 
+      {rawQuery.trim().length > 0 && rawQuery.trim().length < 3 && (
+        <p className="-mt-8 font-mono text-[11px] text-zinc-500">Ingresá al menos 3 caracteres para buscar.</p>
+      )}
+
       {catalogDegraded && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
-          Catálogo externo temporalmente degradado (AniList): mostrando resultados desde caché local PostgreSQL (ADR-003).
+        <div className="border-l-2 border-amber-500 bg-zinc-900/60 px-4 py-2.5 font-mono text-xs text-amber-200">
+          MODO CACHÉ LOCAL — AniList temporalmente no disponible; sirviendo catálogo desde PostgreSQL (ADR-003).
         </div>
       )}
 
       {isSearching ? (
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-white">
-              Resultados de búsqueda{' '}
-              <span className="font-mono text-sm font-normal text-zinc-400">
-                {searchLoading ? '· buscando...' : `(${searchData?.totalElements ?? 0})`}
+        <section className="space-y-6">
+          <div className="flex items-baseline justify-between border-b border-zinc-800/90 pb-3">
+            <div className="flex items-baseline gap-3">
+              <span className="font-mono text-xs text-[#E11D48]">00</span>
+              <h1 className="font-display text-xl font-bold tracking-tight text-white">Búsqueda</h1>
+              <span className="font-mono text-xs text-zinc-500">
+                {searchLoading ? 'consultando...' : `${searchData?.totalElements ?? 0} obras`}
               </span>
-            </h2>
+            </div>
             <button
               onClick={() => {
                 setRawQuery('');
                 setFormat('');
               }}
-              className="text-xs font-medium text-rose-400 hover:text-rose-300 hover:underline"
+              className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 hover:text-[#E11D48]"
             >
-              Limpiar filtros
+              Restablecer
             </button>
           </div>
+
           {searchLoading && !searchData ? (
-            <AnimeGridSkeleton count={5} cols="lg:grid-cols-5" />
+            <AnimeGridSkeleton count={6} />
           ) : searchData && searchData.content.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-10 text-center">
-              <p className="text-sm text-zinc-400">No se encontraron animes que coincidan con tu búsqueda.</p>
-            </div>
+            <p className="py-16 text-center font-mono text-xs uppercase tracking-widest text-zinc-500">
+              Sin coincidencias para el filtro actual
+            </p>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
               {searchData?.content.map((anime) => (
                 <AnimeCard key={anime.id} anime={anime} />
               ))}
@@ -188,13 +157,82 @@ export function ExplorePage() {
         </section>
       ) : (
         <>
-          {communityTop && communityTop.items.length > 0 && (
-            <section className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Award className="h-5 w-5 text-amber-400" />
-                <h2 className="font-display text-lg font-bold text-white">{t.communityTopTitle}</h2>
+          {/* Editorial Spotlight (#1 Real Live Anime) */}
+          {spotlight && (
+            <section className="grid gap-6 border-b border-zinc-800/90 pb-10 md:grid-cols-[140px_1fr_auto] md:items-end">
+              <Link
+                to={`/anime/${spotlight.id}`}
+                className="aspect-[2/3] w-32 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/15 transition-all hover:ring-[#E11D48] md:w-full"
+              >
+                <CoverImage src={spotlight.coverImageUrl} title={formatTitle(spotlight)} />
+              </Link>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">
+                  <span className="text-[#E11D48]">#01 TENDENCIA</span>
+                  <span>/</span>
+                  <span>{spotlight.format}</span>
+                  {spotlight.seasonYear && (
+                    <>
+                      <span>/</span>
+                      <span>{spotlight.seasonYear}</span>
+                    </>
+                  )}
+                  {(spotlight.amaneScore ?? spotlight.globalScore) != null && (
+                    <>
+                      <span>/</span>
+                      <span className="text-zinc-200">
+                        ★ {(spotlight.amaneScore ?? spotlight.globalScore ?? 0).toFixed(1)}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <Link to={`/anime/${spotlight.id}`} className="block group">
+                  <h1 className="font-display text-2xl font-bold leading-tight text-white transition-colors group-hover:text-[#E11D48] sm:text-4xl">
+                    {formatTitle(spotlight)}
+                  </h1>
+                </Link>
+
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  <Link
+                    to={`/anime/${spotlight.id}`}
+                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-white hover:text-[#E11D48]"
+                  >
+                    Abrir ficha
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <span className="font-mono text-xs text-zinc-500">
+                    {spotlight.totalEpisodes ? `${spotlight.totalEpisodes} episodios` : 'Emisión en curso'}
+                  </span>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+
+              {!user && (
+                <div className="border-t border-zinc-800 pt-4 md:max-w-[230px] md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                  <p className="text-xs leading-relaxed text-zinc-400">
+                    Llevá tu registro de episodios al día y recibí recomendaciones directas de tus amigos.
+                  </p>
+                  <button
+                    onClick={() => void loginWithOidc()}
+                    className="mt-3 w-full rounded-[4px] bg-[#E11D48] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500"
+                  >
+                    Iniciar sesión
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
+          {communityTop && communityTop.items.length > 0 && (
+            <section className="space-y-5">
+              <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-2.5">
+                <span className="font-mono text-xs text-[#E11D48]">01</span>
+                <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+                  {t.communityTopTitle}
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {communityTop.items.map((anime) => (
                   <AnimeCard key={anime.id} anime={anime} />
                 ))}
@@ -202,57 +240,69 @@ export function ExplorePage() {
             </section>
           )}
 
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Flame className="h-5 w-5 text-rose-500" />
-              <h2 className="font-display text-lg font-bold text-white">{t.trendingTitle}</h2>
+          <section className="space-y-5">
+            <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-2.5">
+              <span className="font-mono text-xs text-[#E11D48]">
+                {communityTop && communityTop.items.length > 0 ? '02' : '01'}
+              </span>
+              <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+                {t.trendingTitle}
+              </h2>
             </div>
             {trendingLoading ? (
               <AnimeGridSkeleton count={6} />
             ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {trending?.items.map((anime) => (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {restTrending.map((anime) => (
                   <AnimeCard key={anime.id} anime={anime} />
                 ))}
               </div>
             )}
           </section>
 
-          <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-rose-400" />
-                <h2 className="font-display text-lg font-bold text-white">
-                  {t.seasonalTitle}{' '}
-                  <span className="font-mono text-sm font-medium text-zinc-400">
-                    ({seasonal?.season ?? 'FALL'} {seasonal?.seasonYear ?? 2026} · JST)
-                  </span>
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-zinc-800/90 pb-2.5">
+              <div className="flex items-baseline gap-3">
+                <span className="font-mono text-xs text-[#E11D48]">
+                  {communityTop && communityTop.items.length > 0 ? '03' : '02'}
+                </span>
+                <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+                  {t.seasonalTitle}
                 </h2>
+                <span className="font-mono text-xs text-zinc-500">
+                  {seasonal?.season ?? 'FALL'} {seasonal?.seasonYear ?? 2026}
+                </span>
               </div>
-              <div className="flex rounded-xl border border-white/[0.08] bg-zinc-900/80 p-0.5 text-xs font-medium">
+
+              <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-wider">
                 <button
                   onClick={() => setSeasonalSort('POPULARITY')}
-                  className={`rounded-lg px-3 py-1.5 transition-colors ${
-                    seasonalSort === 'POPULARITY' ? 'bg-rose-600 text-white shadow-sm' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={
+                    seasonalSort === 'POPULARITY'
+                      ? 'border-b border-[#E11D48] pb-0.5 font-semibold text-white'
+                      : 'text-zinc-500 hover:text-zinc-200'
+                  }
                 >
                   Popularidad
                 </button>
                 <button
                   onClick={() => setSeasonalSort('SCORE')}
-                  className={`rounded-lg px-3 py-1.5 transition-colors ${
-                    seasonalSort === 'SCORE' ? 'bg-rose-600 text-white shadow-sm' : 'text-zinc-400 hover:text-white'
-                  }`}
+                  className={
+                    seasonalSort === 'SCORE'
+                      ? 'border-b border-[#E11D48] pb-0.5 font-semibold text-white'
+                      : 'text-zinc-500 hover:text-zinc-200'
+                  }
                 >
-                  Mejor nota
+                  Nota
                 </button>
               </div>
             </div>
+
             {seasonalLoading ? (
               <AnimeGridSkeleton count={6} />
             ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                {seasonal?.items.map((anime) => (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {seasonal?.items.slice(0, 12).map((anime) => (
                   <AnimeCard key={anime.id} anime={anime} />
                 ))}
               </div>

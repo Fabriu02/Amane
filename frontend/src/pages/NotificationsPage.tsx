@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { ListRowSkeleton } from '../components/Skeletons';
@@ -20,49 +19,44 @@ export function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-end justify-between border-b border-zinc-800/90 pb-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-white">Notificaciones</h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Centro In-App prioritario (RN-017). Sin leer:{' '}
-            <span className="font-mono font-semibold text-rose-300">{data?.unreadCount ?? 0}</span>.
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+            Actividad · {data?.unreadCount ?? 0} sin leer
           </p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white">Notificaciones</h1>
         </div>
-        <Link to="/settings" className="text-xs font-semibold text-rose-400 hover:underline">
-          Preferencias de Email →
+        <Link to="/settings" className="font-mono text-xs text-zinc-400 hover:text-[#E11D48]">
+          Preferencias →
         </Link>
       </div>
 
       {isLoading ? (
         <ListRowSkeleton count={3} />
       ) : !data || data.content.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-12 text-center">
-          <Bell className="mx-auto h-8 w-8 text-zinc-600" />
-          <p className="mt-2.5 text-sm text-zinc-400">No tenés notificaciones todavía.</p>
-        </div>
+        <p className="py-16 text-center font-mono text-xs uppercase tracking-widest text-zinc-500">
+          Sin notificaciones
+        </p>
       ) : (
-        <div className="space-y-2.5">
+        <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
           {data.content.map((n) => (
             <div
               key={n.id}
-              className={`flex items-center justify-between gap-4 rounded-2xl border px-4 py-3.5 transition-colors ${
-                n.read
-                  ? 'border-white/[0.06] bg-zinc-900/35 text-zinc-400'
-                  : 'border-rose-500/40 bg-rose-500/10 text-zinc-100'
+              className={`flex items-center justify-between gap-4 py-3.5 ${
+                n.read ? 'text-zinc-500' : 'border-l-2 border-[#E11D48] pl-3 text-zinc-100'
               }`}
             >
               <Link to={n.actionUrl} className="flex-1">
-                <p className="text-sm font-semibold">{n.title}</p>
-                <p className="mt-0.5 text-xs text-zinc-300">{n.message}</p>
-                <p className="mt-1 font-mono text-[11px] text-zinc-500">{new Date(n.createdAt).toLocaleString()}</p>
+                <p className="text-sm font-medium">{n.title}</p>
+                <p className="mt-0.5 text-xs text-zinc-400">{n.message}</p>
+                <p className="mt-1 font-mono text-[10px] text-zinc-600">{new Date(n.createdAt).toLocaleString()}</p>
               </Link>
               {!n.read && (
                 <button
                   onClick={() => void markRead(n.id)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-600 hover:text-white"
+                  className="font-mono text-[11px] uppercase tracking-wider text-zinc-300 hover:text-[#E11D48]"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  Leída
+                  Marcar leída
                 </button>
               )}
             </div>

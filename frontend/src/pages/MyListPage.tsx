@@ -18,11 +18,11 @@ const TABS: Array<{ value: '' | WatchStatus; label: string }> = [
 ];
 
 const STATUS_LABELS: Record<WatchStatus, string> = {
-  WATCHING: 'Viendo',
-  PLANNING: 'Planificado',
-  COMPLETED: 'Completado',
-  ON_HOLD: 'Pausado',
-  DROPPED: 'Abandonado',
+  WATCHING: 'VIENDO',
+  PLANNING: 'PLANIFICADO',
+  COMPLETED: 'COMPLETADO',
+  ON_HOLD: 'PAUSADO',
+  DROPPED: 'ABANDONADO',
 };
 
 function EpisodeProgressControl({
@@ -73,20 +73,20 @@ function EpisodeProgressControl({
 
   return (
     <div
-      className="flex items-center overflow-hidden rounded-xl border border-white/10 bg-zinc-950"
-      title="Usá - / + o escribí directamente el número de episodios vistos y presioná Enter"
+      className="flex items-center rounded-[3px] border border-zinc-800 bg-[#111114]"
+      title="Escribí el número de episodios y presioná Enter, o usá - / +"
     >
       <button
         type="button"
         onClick={onDecrement}
         disabled={episodesWatched <= 0}
-        className="px-2.5 py-2 text-zinc-300 transition-colors hover:bg-zinc-800 disabled:opacity-30"
+        className="px-2 py-1.5 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white disabled:opacity-25"
         title="Restar 1 episodio (-1)"
       >
-        <Minus className="h-3.5 w-3.5" />
+        <Minus className="h-3 w-3" />
       </button>
 
-      <div className="flex items-center gap-1 border-x border-white/[0.08] px-2 py-1 font-mono text-xs">
+      <div className="flex items-center gap-1 border-x border-zinc-800 px-2 py-0.5 font-mono text-xs">
         <input
           type="text"
           inputMode="numeric"
@@ -96,19 +96,19 @@ function EpisodeProgressControl({
           onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
           onBlur={commit}
           onKeyDown={handleKeyDown}
-          className="w-11 rounded-md bg-zinc-900 px-1 py-0.5 text-center font-mono text-xs font-semibold text-white focus:bg-rose-950/60"
+          className="w-10 bg-transparent py-0.5 text-right font-mono text-xs font-semibold text-white focus:outline-none"
         />
-        <span className="text-zinc-400">/ {totalEpisodes ?? '∞'}</span>
+        <span className="text-zinc-500">/{totalEpisodes ?? '∞'}</span>
       </div>
 
       <button
         type="button"
         onClick={onIncrement}
         disabled={totalEpisodes !== null && episodesWatched >= totalEpisodes}
-        className="px-2.5 py-2 text-rose-300 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-30"
+        className="px-2 py-1.5 text-zinc-300 transition-colors hover:bg-[#E11D48] hover:text-white disabled:opacity-25"
         title="Sumar 1 episodio (+1)"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-3 w-3" />
       </button>
     </div>
   );
@@ -153,30 +153,29 @@ export function MyListPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-white">Mi Lista</h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Ingresá directamente la cantidad de episodios vistos o usá +1 / -1, calificaciones y rewatches.
-          </p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Registro personal</p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white">Mi Lista</h1>
         </div>
         <Link
           to="/"
-          className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-rose-600/25 transition-colors hover:bg-rose-500"
+          className="rounded-[4px] border border-zinc-800 bg-[#111114] px-3.5 py-1.5 font-mono text-xs text-zinc-200 transition-colors hover:border-[#E11D48] hover:text-white"
         >
-          + Buscar anime
+          + Explorar catálogo
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {/* Underline Status Filter Bar */}
+      <div className="flex flex-wrap gap-5 border-b border-zinc-800/90">
         {TABS.map((t) => (
           <button
             key={t.label}
             onClick={() => setStatusFilter(t.value)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`-mb-px border-b-2 pb-2.5 font-mono text-xs uppercase tracking-wider transition-colors ${
               statusFilter === t.value
-                ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/25'
-                : 'border border-white/[0.07] bg-zinc-900/70 text-zinc-400 hover:border-white/15 hover:text-white'
+                ? 'border-[#E11D48] font-semibold text-white'
+                : 'border-transparent text-zinc-500 hover:text-zinc-200'
             }`}
           >
             {t.label}
@@ -184,21 +183,18 @@ export function MyListPage() {
         ))}
       </div>
 
-      {error && (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300">{error}</p>
-      )}
+      {error && <p className="border-l-2 border-[#E11D48] pl-3 text-xs text-rose-300">{error}</p>}
 
       {isLoading ? (
-        <ListRowSkeleton count={4} />
+        <ListRowSkeleton count={5} />
       ) : !data || data.content.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-12 text-center">
-          <p className="text-sm text-zinc-400">No tenés animes registrados en esta vista.</p>
-          <Link to="/" className="mt-3 inline-block text-xs font-semibold text-rose-400 hover:underline">
-            Explorar catálogo →
-          </Link>
+        <div className="border-b border-zinc-800/80 py-16 text-center">
+          <p className="font-mono text-xs uppercase tracking-widest text-zinc-500">
+            No hay obras registradas en este filtro
+          </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
           {data.content.map((entry) => {
             const total = entry.anime.totalEpisodes;
             const canComplete = total !== null && entry.anime.airingStatus === 'FINISHED';
@@ -207,57 +203,49 @@ export function MyListPage() {
             const shownTitle = formatTitle(entry.anime);
 
             return (
-              <div
-                key={entry.id}
-                className="rounded-2xl border border-white/[0.07] bg-zinc-900/55 p-4 transition-colors duration-200 hover:border-rose-500/35 hover:bg-zinc-900/80"
-              >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3.5">
+              <div key={entry.id} className="py-3.5 transition-colors hover:bg-white/[0.015]">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3.5">
                     <Link
                       to={`/anime/${entry.anime.id}`}
-                      className="h-16 w-12 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-800"
+                      className="h-14 w-10 shrink-0 overflow-hidden rounded-[3px] bg-[#111114] ring-1 ring-white/10"
                     >
                       <CoverImage src={entry.anime.coverImageUrl} title={shownTitle} compact />
                     </Link>
-                    <div>
+
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={`/anime/${entry.anime.id}`}
-                          className="text-sm font-semibold text-white transition-colors hover:text-rose-300"
+                          className="truncate text-sm font-medium text-white transition-colors hover:text-[#E11D48]"
                         >
                           {shownTitle}
                         </Link>
-                        <span className="rounded-md border border-white/[0.07] bg-zinc-800/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                          {STATUS_LABELS[entry.status]}
-                        </span>
                         {entry.rewatchActive && (
-                          <span className="rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
-                            REWATCH EN CURSO
+                          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E11D48]">
+                            [REWATCH]
                           </span>
                         )}
                         {entry.rewatchCount > 0 && (
-                          <span className="rounded-md border border-rose-500/25 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-300">
-                            Rewatch ×{entry.rewatchCount}
-                          </span>
+                          <span className="font-mono text-[10px] text-zinc-500">×{entry.rewatchCount}</span>
                         )}
                       </div>
 
-                      {pct !== null && (
-                        <div className="mt-2 flex items-center gap-2.5">
-                          <div className="h-1.5 w-36 overflow-hidden rounded-full bg-zinc-800">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-300"
-                              style={{ width: `${pct}%` }}
-                            />
+                      <div className="mt-1.5 flex items-center gap-3">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                          {entry.anime.format} · {STATUS_LABELS[entry.status]}
+                        </span>
+                        {pct !== null && (
+                          <div className="h-[2px] w-28 bg-zinc-800">
+                            <div className="h-full bg-[#E11D48]" style={{ width: `${pct}%` }} />
                           </div>
-                          <span className="font-mono text-[11px] text-zinc-400">{pct}%</span>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Quick controls: inline numeric episode input (MAL style) + status + score */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* Compact Ledger Controls */}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <EpisodeProgressControl
                       episodesWatched={entry.episodesWatched}
                       totalEpisodes={total}
@@ -274,7 +262,7 @@ export function MyListPage() {
                           api.updateEntry(entry.anime.id, { status: e.target.value as WatchStatus }),
                         )
                       }
-                      className="rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-2 text-xs font-medium text-zinc-200"
+                      className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2 py-1.5 font-mono text-[11px] text-zinc-300"
                     >
                       <option value="WATCHING">Viendo</option>
                       <option value="PLANNING">Planificado</option>
@@ -295,9 +283,9 @@ export function MyListPage() {
                           }),
                         )
                       }
-                      className="rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-2 font-mono text-xs font-semibold text-amber-300"
+                      className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2 py-1.5 font-mono text-[11px] text-zinc-200"
                     >
-                      <option value="">Nota —</option>
+                      <option value="">—</option>
                       {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
                         <option key={n} value={n}>
                           ★ {n}
@@ -308,22 +296,20 @@ export function MyListPage() {
                     {canRewatch && (
                       <button
                         onClick={() => void runAction(() => api.startRewatch(entry.anime.id))}
-                        className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-zinc-950 px-2.5 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-rose-500/50 hover:text-rose-300"
+                        className="rounded-[3px] border border-zinc-800 bg-[#111114] p-1.5 text-zinc-400 hover:border-zinc-600 hover:text-white"
                         title="Iniciar rewatch (RN-011)"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        Rewatch
                       </button>
                     )}
 
                     {entry.rewatchActive && (
                       <button
                         onClick={() => void runAction(() => api.cancelRewatch(entry.anime.id))}
-                        className="inline-flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
-                        title="Cancelar rewatch sin perder progreso (RN-028)"
+                        className="rounded-[3px] border border-[#E11D48]/50 bg-[#111114] p-1.5 text-[#E11D48] hover:bg-[#E11D48] hover:text-white"
+                        title="Cancelar rewatch (RN-028)"
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        Cancelar rewatch
                       </button>
                     )}
 
@@ -337,10 +323,10 @@ export function MyListPage() {
                         }
                       }}
                       aria-label="Notas privadas"
-                      className={`rounded-xl border p-2 transition-colors ${
+                      className={`rounded-[3px] border p-1.5 transition-colors ${
                         entry.notes
-                          ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                          : 'border-white/10 bg-zinc-950 text-zinc-400 hover:text-white'
+                          ? 'border-[#E11D48]/50 bg-[#E11D48]/10 text-[#E11D48]'
+                          : 'border-zinc-800 bg-[#111114] text-zinc-500 hover:text-white'
                       }`}
                       title="Notas privadas"
                     >
@@ -350,8 +336,8 @@ export function MyListPage() {
                     <button
                       onClick={() => handleDelete(entry)}
                       aria-label="Eliminar de mi lista"
-                      className="rounded-xl border border-white/[0.08] bg-zinc-950 p-2 text-zinc-500 transition-colors hover:border-red-500/40 hover:text-red-400"
-                      title="Eliminar de mi lista (RN-026)"
+                      className="rounded-[3px] border border-zinc-800 bg-[#111114] p-1.5 text-zinc-500 transition-colors hover:border-red-500/60 hover:text-red-400"
+                      title="Eliminar (RN-026)"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -359,20 +345,20 @@ export function MyListPage() {
                 </div>
 
                 {editingNoteId === entry.id && (
-                  <div className="mt-3 flex flex-col gap-2 border-t border-white/[0.07] pt-3">
+                  <div className="mt-3 flex flex-col gap-2 pl-13.5">
                     <textarea
                       aria-label="Nota personal"
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       maxLength={500}
                       rows={2}
-                      placeholder="Nota personal (por defecto solo visible para vos · RN-025)..."
-                      className="w-full rounded-xl border border-white/10 bg-zinc-950 p-2.5 text-xs text-white"
+                      placeholder="Nota personal (solo visible según tu configuración RN-025)..."
+                      className="w-full rounded-[3px] border border-zinc-800 bg-[#111114] p-2.5 text-xs text-white"
                     />
                     <div className="flex justify-end gap-2">
                       <button
                         onClick={() => setEditingNoteId(null)}
-                        className="px-3 py-1 text-xs text-zinc-400 hover:text-white"
+                        className="px-2.5 py-1 font-mono text-[11px] uppercase text-zinc-500 hover:text-white"
                       >
                         Cancelar
                       </button>
@@ -381,9 +367,9 @@ export function MyListPage() {
                           await runAction(() => api.updateEntry(entry.anime.id, { notes: noteDraft || null }));
                           setEditingNoteId(null);
                         }}
-                        className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                        className="rounded-[3px] bg-[#E11D48] px-3 py-1 font-mono text-[11px] font-semibold uppercase text-white hover:bg-rose-500"
                       >
-                        Guardar nota
+                        Guardar
                       </button>
                     </div>
                   </div>

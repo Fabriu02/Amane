@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { setAccessToken } from '../api/client';
@@ -29,17 +28,14 @@ export function AuthCallbackPage() {
   }, [params, navigate, refreshUser]);
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-white/10 bg-zinc-900/80 p-8 text-center shadow-2xl">
+    <div className="py-20 text-center">
       {error ? (
-        <>
-          <h1 className="font-display text-lg font-bold text-red-400">Error de autenticación</h1>
-          <p className="mt-2 text-sm text-zinc-400">{error}</p>
-        </>
-      ) : (
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin text-rose-500" />
-          <p className="text-sm font-medium text-zinc-200">Validando credencial OIDC con Amane...</p>
+        <div className="space-y-2">
+          <p className="font-mono text-xs uppercase tracking-widest text-[#E11D48]">Error de autenticación</p>
+          <p className="text-xs text-zinc-400">{error}</p>
         </div>
+      ) : (
+        <p className="font-mono text-xs uppercase tracking-[0.2em] text-zinc-400">Verificando sesión OIDC...</p>
       )}
     </div>
   );

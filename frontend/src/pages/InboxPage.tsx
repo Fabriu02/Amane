@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Inbox, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
@@ -26,52 +26,49 @@ export function InboxPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold text-white">Buzón de Recomendaciones</h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Sugerencias directas de tus amigos centralizadas para que ninguna se pierda en un chat (F-SOC-003).
-          </p>
-        </div>
+      <div>
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Intercambio directo</p>
+        <h1 className="mt-1 font-display text-2xl font-bold text-white">Buzón de Recomendaciones</h1>
+      </div>
 
-        <div className="flex rounded-xl border border-white/[0.08] bg-zinc-900/80 p-0.5 text-xs font-semibold">
+      <div className="flex gap-6 border-b border-zinc-800/90">
+        {(
+          [
+            ['RECEIVED', 'Recibidas'],
+            ['SENT', 'Enviadas'],
+          ] as const
+        ).map(([dir, label]) => (
           <button
-            onClick={() => setDirection('RECEIVED')}
-            className={`rounded-lg px-3.5 py-1.5 transition-colors ${
-              direction === 'RECEIVED' ? 'bg-rose-600 text-white shadow-sm' : 'text-zinc-400 hover:text-white'
+            key={dir}
+            onClick={() => setDirection(dir)}
+            className={`-mb-px border-b-2 pb-2.5 font-mono text-xs uppercase tracking-wider transition-colors ${
+              direction === dir
+                ? 'border-[#E11D48] font-semibold text-white'
+                : 'border-transparent text-zinc-500 hover:text-zinc-200'
             }`}
           >
-            Recibidas
+            {label}
           </button>
-          <button
-            onClick={() => setDirection('SENT')}
-            className={`rounded-lg px-3.5 py-1.5 transition-colors ${
-              direction === 'SENT' ? 'bg-rose-600 text-white shadow-sm' : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            Enviadas
-          </button>
-        </div>
+        ))}
       </div>
 
       {isLoading ? (
         <ListRowSkeleton count={3} />
       ) : !data || data.content.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-12 text-center">
-          <Inbox className="mx-auto h-8 w-8 text-zinc-600" />
-          <p className="mt-2.5 text-sm text-zinc-400">No hay recomendaciones en esta bandeja.</p>
-        </div>
+        <p className="py-16 text-center font-mono text-xs uppercase tracking-widest text-zinc-500">
+          Bandeja vacía
+        </p>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
           {data.content.map((rec) => (
             <div
               key={rec.id}
-              className="flex flex-col gap-4 rounded-2xl border border-white/[0.07] bg-zinc-900/55 p-4 transition-colors hover:border-rose-500/35 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-start gap-3.5">
                 <Link
                   to={`/anime/${rec.anime.id}`}
-                  className="h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-zinc-800"
+                  className="h-16 w-11 shrink-0 overflow-hidden rounded-[3px] bg-[#111114] ring-1 ring-white/10"
                 >
                   <CoverImage src={rec.anime.coverImageUrl} title={formatTitle(rec.anime)} compact />
                 </Link>
@@ -79,45 +76,35 @@ export function InboxPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to={`/anime/${rec.anime.id}`}
-                      className="text-sm font-semibold text-white transition-colors hover:text-rose-300"
+                      className="text-sm font-semibold text-white hover:text-[#E11D48]"
                     >
                       {formatTitle(rec.anime)}
                     </Link>
-                    <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                      {rec.status}
-                    </span>
+                    <span className="font-mono text-[10px] uppercase text-zinc-500">[{rec.status}]</span>
                   </div>
-                  <p className="mt-1 text-xs text-zinc-400">
+                  <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
                     {direction === 'RECEIVED' ? (
                       rec.senderUsername ? (
                         <>
-                          De{' '}
-                          <Link
-                            to={`/users/${rec.senderUsername}`}
-                            className="font-semibold text-rose-300 hover:underline"
-                          >
+                          DE{' '}
+                          <Link to={`/users/${rec.senderUsername}`} className="text-zinc-200 hover:text-[#E11D48]">
                             @{rec.senderUsername}
                           </Link>
                         </>
                       ) : (
-                        'De @usuario eliminado'
+                        'DE @ELIMINADO'
                       )
                     ) : (
                       <>
-                        Para{' '}
-                        <Link
-                          to={`/users/${rec.recipientUsername}`}
-                          className="font-semibold text-rose-300 hover:underline"
-                        >
+                        PARA{' '}
+                        <Link to={`/users/${rec.recipientUsername}`} className="text-zinc-200 hover:text-[#E11D48]">
                           @{rec.recipientUsername}
                         </Link>
                       </>
                     )}{' '}
-                    · {new Date(rec.sentAt).toLocaleString()}
+                    · {new Date(rec.sentAt).toLocaleDateString()}
                   </p>
-                  <p className="mt-2 rounded-xl border border-white/[0.05] bg-black/40 px-3 py-2 text-sm italic text-zinc-200">
-                    “{rec.reason}”
-                  </p>
+                  <p className="mt-2 border-l-2 border-zinc-700 pl-3 text-xs text-zinc-300">“{rec.reason}”</p>
                 </div>
               </div>
 
@@ -128,17 +115,17 @@ export function InboxPage() {
                       await api.acceptRecommendation(rec.id, 'PLANNING');
                       await refresh();
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-md shadow-rose-600/25 transition-colors hover:bg-rose-500"
+                    className="inline-flex items-center gap-1 rounded-[4px] bg-[#E11D48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
                   >
                     <Check className="h-3.5 w-3.5" />
-                    Aceptar (+Lista)
+                    Aceptar
                   </button>
                   <button
                     onClick={async () => {
                       await api.dismissRecommendation(rec.id);
                       await refresh();
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-white/10 px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-red-500/50 hover:text-red-300"
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:border-zinc-600 hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                     Descartar

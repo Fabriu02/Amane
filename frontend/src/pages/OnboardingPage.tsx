@@ -30,89 +30,82 @@ export function OnboardingPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg rounded-3xl border border-white/10 bg-zinc-900/85 p-8 shadow-2xl">
-      <span className="inline-block rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
-        Configuración inicial
-      </span>
-      <h1 className="mt-2 font-display text-2xl font-extrabold text-white">Bienvenido a Amane</h1>
-      <p className="mt-1 text-sm text-zinc-400">
-        Elegí tu nombre de usuario único para activar tu tracker y conectar con amigos (RN-016).
-      </p>
+    <div className="mx-auto max-w-md space-y-6 border-t-2 border-[#E11D48] pt-6">
+      <div>
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">Activación de cuenta</p>
+        <h1 className="mt-1 font-display text-2xl font-bold text-white">Elegí tu identificador</h1>
+        <p className="mt-1 text-xs text-zinc-400">
+          Tu `@username` será tu dirección única para compartir listas y recibir recomendaciones (RN-016).
+        </p>
+      </div>
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-6">
         <div>
-          <label htmlFor="onboarding-username" className="block text-sm font-medium text-zinc-200">
-            Nombre de usuario
+          <label htmlFor="onboarding-username" className="block font-mono text-[11px] uppercase text-zinc-400">
+            Username
           </label>
           <input
             id="onboarding-username"
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Ej. Sakura01"
+            placeholder="Sakura01"
             pattern="^[a-zA-Z0-9]{3,20}$"
             required
-            className="mt-1.5 w-full rounded-xl border border-white/10 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-rose-500/70"
+            className="mt-1.5 w-full rounded-[4px] border border-zinc-800 bg-[#111114] px-3 py-2 font-mono text-sm text-white placeholder-zinc-600 focus:border-[#E11D48]"
           />
-          <p className="mt-1 text-xs text-zinc-400">3 a 20 caracteres alfanuméricos, sin espacios ni símbolos.</p>
+          <p className="mt-1 text-[11px] text-zinc-500">3 a 20 caracteres alfanuméricos.</p>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.07] bg-black/40 p-4">
-          <p className="text-sm font-semibold text-zinc-200">Alertas por correo electrónico (opcional)</p>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Todas inician desactivadas por defecto (RN-018). Las notificaciones In-App siempre están activas.
+        <div className="space-y-2.5 border-y border-zinc-800/90 py-4">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-300">
+            Notificaciones por email (Opt-In · RN-018)
           </p>
-          <div className="mt-3 space-y-2.5 text-sm text-zinc-300">
-            <label className="flex cursor-pointer items-center gap-2.5">
-              <input
-                type="checkbox"
-                checked={emailRecommendations}
-                onChange={(e) => setEmailRecommendations(e.target.checked)}
-                className="h-4 w-4 accent-rose-600"
-              />
-              Recomendaciones directas de amigos
-            </label>
-            <label className="flex cursor-pointer items-center gap-2.5">
-              <input
-                type="checkbox"
-                checked={emailFriendRequests}
-                onChange={(e) => setEmailFriendRequests(e.target.checked)}
-                className="h-4 w-4 accent-rose-600"
-              />
-              Solicitudes de amistad
-            </label>
-            <label className="flex cursor-pointer items-center gap-2.5">
-              <input
-                type="checkbox"
-                checked={emailSequels}
-                onChange={(e) => setEmailSequels(e.target.checked)}
-                className="h-4 w-4 accent-rose-600"
-              />
-              Estrenos y secuelas de obras en mi lista
-            </label>
-          </div>
+          <label className="flex items-center gap-2.5 text-xs text-zinc-400">
+            <input
+              type="checkbox"
+              checked={emailRecommendations}
+              onChange={(e) => setEmailRecommendations(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#E11D48]"
+            />
+            Recomendaciones directas
+          </label>
+          <label className="flex items-center gap-2.5 text-xs text-zinc-400">
+            <input
+              type="checkbox"
+              checked={emailFriendRequests}
+              onChange={(e) => setEmailFriendRequests(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#E11D48]"
+            />
+            Solicitudes de amistad
+          </label>
+          <label className="flex items-center gap-2.5 text-xs text-zinc-400">
+            <input
+              type="checkbox"
+              checked={emailSequels}
+              onChange={(e) => setEmailSequels(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#E11D48]"
+            />
+            Secuelas y nuevas temporadas
+          </label>
         </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
-            {error}
-          </p>
-        )}
+        {error && <p className="border-l-2 border-[#E11D48] pl-3 text-xs text-rose-300">{error}</p>}
 
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={() => void logout()}
-            className="text-xs font-medium text-zinc-400 hover:text-zinc-200"
+            className="font-mono text-xs text-zinc-500 hover:text-zinc-200"
           >
-            Cerrar sesión
+            Salir
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-600/25 transition-colors hover:bg-rose-500 disabled:opacity-50"
+            className="rounded-[4px] bg-[#E11D48] px-5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
           >
-            {submitting ? 'Activando...' : 'Activar mi cuenta'}
+            {submitting ? 'Activando...' : 'Continuar'}
           </button>
         </div>
       </form>

@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import { AnimeCard } from '../components/AnimeCard';
 import { AnimeGridSkeleton } from '../components/Skeletons';
@@ -13,32 +12,30 @@ export function DiscoveryPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-6 w-6 text-rose-400" />
-          <h1 className="font-display text-2xl font-extrabold text-white">{t.discoveryTitle}</h1>
-        </div>
-        <p className="mt-1 text-sm text-zinc-400">{t.discoverySubtitle}</p>
-      </div>
+    <div className="space-y-8">
+      <header className="border-b border-zinc-800/90 pb-4">
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#E11D48]">Motor 60 / 25 / 15</p>
+        <h1 className="mt-1 font-display text-2xl font-bold text-white">{t.discoveryTitle}</h1>
+        <p className="mt-1 text-xs text-zinc-400">{t.discoverySubtitle}</p>
+      </header>
 
       {data?.coldStart && (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
-          <strong>Modo arranque en frío (RN-038):</strong> calificá al menos 3 animes con nota ≥ 7 para calibrar tu
-          motor de afinidad personal. Mientras tanto, te mostramos tendencias destacadas.
+        <div className="border-l-2 border-[#E11D48] bg-[#111114] px-4 py-3 text-xs text-zinc-300">
+          <span className="font-mono font-semibold uppercase text-white">Arranque en frío (RN-038):</span> calificá al
+          menos 3 obras con nota ≥ 7 para activar el perfilado por géneros y estudios.
         </div>
       )}
 
       {isLoading ? (
-        <AnimeGridSkeleton count={4} cols="lg:grid-cols-4" />
+        <AnimeGridSkeleton count={5} cols="lg:grid-cols-5" />
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 lg:grid-cols-5">
           {data?.items.map((item) => (
             <AnimeCard
               key={item.anime.id}
               anime={item.anime}
               footer={
-                <p className="rounded-xl border border-rose-500/20 bg-rose-500/10 px-2.5 py-2 text-xs leading-relaxed text-rose-200">
+                <p className="border-l-2 border-[#E11D48] pl-2.5 text-[11px] leading-relaxed text-zinc-400">
                   {item.explanation}
                 </p>
               }

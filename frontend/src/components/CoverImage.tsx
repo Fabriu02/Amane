@@ -1,28 +1,11 @@
-import { Film } from 'lucide-react';
-import { useEffect, useState } from 'react';
-
-const GRADIENTS = [
-  'from-rose-950 via-zinc-900 to-zinc-950',
-  'from-red-950 via-rose-950/60 to-zinc-950',
-  'from-zinc-800 via-rose-950/40 to-zinc-950',
-  'from-amber-950/80 via-zinc-900 to-zinc-950',
-  'from-fuchsia-950/70 via-zinc-900 to-zinc-950',
-];
-
-function pickGradient(title: string): string {
-  let hash = 0;
-  for (let i = 0; i < title.length; i++) {
-    hash = (hash * 31 + title.charCodeAt(i)) | 0;
-  }
-  return GRADIENTS[Math.abs(hash) % GRADIENTS.length];
-}
-
 interface CoverImageProps {
   src: string | null | undefined;
   title: string;
   className?: string;
   compact?: boolean;
 }
+
+import { useEffect, useState } from 'react';
 
 export function CoverImage({ src, title, className = 'h-full w-full object-cover', compact = false }: CoverImageProps) {
   const [failed, setFailed] = useState(false);
@@ -33,14 +16,10 @@ export function CoverImage({ src, title, className = 'h-full w-full object-cover
 
   if (!src || failed) {
     return (
-      <div
-        className={`flex h-full w-full flex-col items-center justify-center bg-gradient-to-br ${pickGradient(
-          title,
-        )} p-2 text-center select-none`}
-      >
-        <Film className={`${compact ? 'h-4 w-4' : 'h-7 w-7'} text-rose-300/45`} />
+      <div className="flex h-full w-full flex-col justify-between bg-[#111114] p-2.5 text-left select-none">
+        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-zinc-600">AMANE</span>
         {!compact && (
-          <span className="mt-2 line-clamp-3 text-xs font-semibold leading-snug text-zinc-100/90">{title}</span>
+          <span className="line-clamp-3 font-display text-xs font-semibold leading-tight text-zinc-300">{title}</span>
         )}
       </div>
     );
