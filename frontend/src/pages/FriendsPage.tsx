@@ -44,7 +44,6 @@ export function FriendsPage() {
   }
 
   async function handleReject(id: string, username: string) {
-    // RN-029: explicit warning about 24h cooldown before rejecting
     const confirmed = window.confirm(
       `¿Rechazar la solicitud de @${username}?\n\nAdvertencia (RN-029): @${username} quedará inhabilitado para enviarte una nueva solicitud durante 24 horas.`,
     );
@@ -64,32 +63,39 @@ export function FriendsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white">Amigos y Bloqueos</h1>
-        <p className="text-xs text-zinc-400">
+        <h1 className="font-display text-2xl font-extrabold text-white">Amigos y Bloqueos</h1>
+        <p className="mt-0.5 text-xs text-zinc-400">
           Vínculos bilaterales privados para compartir listas y recomendaciones (RN-029..032).
         </p>
       </div>
 
-      <form onSubmit={handleSendRequest} className="flex gap-2">
+      <form onSubmit={handleSendRequest} className="flex flex-col gap-2 sm:flex-row">
         <input
           type="text"
           required
+          aria-label="Agregar amigo por username"
           value={targetUsername}
           onChange={(e) => setTargetUsername(e.target.value)}
-          placeholder="Agregar amigo por username (ej. Kaito99)..."
-          className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-indigo-500 focus:outline-none"
+          placeholder="Agregar amigo por username (ej. Ren01)..."
+          className="flex-1 rounded-xl border border-white/10 bg-zinc-900/80 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-rose-500/70"
         />
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-600/25 transition-colors hover:bg-rose-500"
         >
           <UserPlus className="h-4 w-4" />
           Enviar solicitud
         </button>
       </form>
 
-      {feedback && <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">{feedback}</p>}
-      {error && <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{error}</p>}
+      {feedback && (
+        <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-300">
+          {feedback}
+        </p>
+      )}
+      {error && (
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">{error}</p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {(
@@ -103,10 +109,10 @@ export function FriendsPage() {
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               tab === key
-                ? 'bg-indigo-600 text-white'
-                : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+                ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/25'
+                : 'border border-white/[0.07] bg-zinc-900/70 text-zinc-400 hover:border-white/15 hover:text-white'
             }`}
           >
             {label}
@@ -117,25 +123,25 @@ export function FriendsPage() {
       {tab === 'BLOCKED' ? (
         <div className="space-y-2">
           {!blocks || blocks.length === 0 ? (
-            <p className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6 text-center text-sm text-zinc-500">
+            <p className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-8 text-center text-sm text-zinc-400">
               No tenés usuarios bloqueados.
             </p>
           ) : (
             blocks.map((b) => (
               <div
                 key={b.userId}
-                className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3"
+                className="flex items-center justify-between rounded-2xl border border-white/[0.07] bg-zinc-900/60 px-4 py-3"
               >
                 <div>
                   <p className="text-sm font-semibold text-white">@{b.username}</p>
-                  <p className="text-xs text-zinc-500">Bloqueado el {new Date(b.blockedAt).toLocaleDateString()}</p>
+                  <p className="text-xs text-zinc-400">Bloqueado el {new Date(b.blockedAt).toLocaleDateString()}</p>
                 </div>
                 <button
                   onClick={async () => {
                     await api.unblockUser(b.userId);
                     await refreshAll();
                   }}
-                  className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-200 hover:border-indigo-500"
+                  className="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-rose-500/50"
                 >
                   Desbloquear
                 </button>
@@ -146,23 +152,23 @@ export function FriendsPage() {
       ) : (
         <div className="space-y-2">
           {!friendships || friendships.content.length === 0 ? (
-            <p className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6 text-center text-sm text-zinc-500">
+            <p className="rounded-2xl border border-white/[0.07] bg-zinc-900/40 p-8 text-center text-sm text-zinc-400">
               No hay registros en esta sección.
             </p>
           ) : (
             friendships.content.map((f) => (
               <div
                 key={f.id}
-                className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3"
+                className="flex items-center justify-between rounded-2xl border border-white/[0.07] bg-zinc-900/60 px-4 py-3 transition-colors hover:border-rose-500/30"
               >
                 <div>
                   <Link
                     to={`/users/${f.friendUsername}`}
-                    className="text-sm font-semibold text-white hover:text-indigo-300 hover:underline"
+                    className="text-sm font-semibold text-white transition-colors hover:text-rose-300 hover:underline"
                   >
                     @{f.friendUsername}
                   </Link>
-                  <p className="text-xs text-zinc-500">{new Date(f.createdAt).toLocaleDateString()}</p>
+                  <p className="text-xs text-zinc-400">{new Date(f.createdAt).toLocaleDateString()}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {tab === 'PENDING_INCOMING' && (
@@ -172,14 +178,14 @@ export function FriendsPage() {
                           await api.acceptFriendship(f.id);
                           await refreshAll();
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Aceptar
                       </button>
                       <button
                         onClick={() => void handleReject(f.id, f.friendUsername)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:border-rose-500 hover:text-rose-300"
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:border-red-500/50 hover:text-red-300"
                       >
                         <X className="h-3.5 w-3.5" />
                         Rechazar
@@ -193,7 +199,7 @@ export function FriendsPage() {
                           await api.dissolveFriendship(f.id);
                           await refreshAll();
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:text-rose-300"
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/10 px-2.5 py-1.5 text-xs text-zinc-300 hover:text-red-300"
                         title="Eliminar amistad (RN-030)"
                       >
                         <UserMinus className="h-3.5 w-3.5" />
@@ -201,7 +207,8 @@ export function FriendsPage() {
                       </button>
                       <button
                         onClick={() => void handleBlock(f.friendUsername)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-500 hover:border-rose-500/40 hover:text-rose-400"
+                        aria-label={`Bloquear a ${f.friendUsername}`}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] px-2.5 py-1.5 text-xs text-zinc-400 hover:border-red-500/40 hover:text-red-400"
                         title="Bloquear silenciosamente (RN-031)"
                       >
                         <Ban className="h-3.5 w-3.5" />
@@ -214,7 +221,7 @@ export function FriendsPage() {
                         await api.dissolveFriendship(f.id);
                         await refreshAll();
                       }}
-                      className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:text-rose-300"
+                      className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:text-red-300"
                     >
                       Cancelar
                     </button>

@@ -2,11 +2,11 @@ import { Film } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const GRADIENTS = [
-  'from-indigo-900 via-violet-900 to-zinc-900',
-  'from-sky-900 via-indigo-950 to-zinc-900',
-  'from-emerald-900 via-teal-950 to-zinc-900',
-  'from-rose-900 via-purple-950 to-zinc-900',
-  'from-amber-900 via-orange-950 to-zinc-900',
+  'from-rose-950 via-zinc-900 to-zinc-950',
+  'from-red-950 via-rose-950/60 to-zinc-950',
+  'from-zinc-800 via-rose-950/40 to-zinc-950',
+  'from-amber-950/80 via-zinc-900 to-zinc-950',
+  'from-fuchsia-950/70 via-zinc-900 to-zinc-950',
 ];
 
 function pickGradient(title: string): string {
@@ -38,9 +38,9 @@ export function CoverImage({ src, title, className = 'h-full w-full object-cover
           title,
         )} p-2 text-center select-none`}
       >
-        <Film className={`${compact ? 'h-4 w-4' : 'h-7 w-7'} text-white/40`} />
+        <Film className={`${compact ? 'h-4 w-4' : 'h-7 w-7'} text-rose-300/45`} />
         {!compact && (
-          <span className="mt-2 line-clamp-3 text-xs font-semibold leading-snug text-white/85">{title}</span>
+          <span className="mt-2 line-clamp-3 text-xs font-semibold leading-snug text-zinc-100/90">{title}</span>
         )}
       </div>
     );
