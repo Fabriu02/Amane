@@ -41,6 +41,31 @@ class AmaneJwtValidatorTest {
         assertThat(result.hasErrors()).isTrue();
     }
 
+    @Test
+    void acceptsBotTokenWithoutEmailVerifiedWhenRealmRolePresent() {
+        AmaneJwtValidator validator = new AmaneJwtValidator("amane-api", true);
+        Jwt jwt = buildBotJwt(Map.of(
+                "realm_access", Map.of("roles", List.of("ROLE_DISCORD_BOT")),
+                "scope", "bot:act-as"
+        ), List.of("amane-api"));
+
+        assertThat(validator.validate(jwt).hasErrors()).isFalse();
+    }
+
+    @Test
+    void acceptsBotTokenByRolesClaimOrScopeWithoutEmailVerified() {
+        AmaneJwtValidator validator = new AmaneJwtValidator("", true);
+        Jwt byRoles = buildBotJwt(Map.of("roles", List.of("ROLE_DISCORD_BOT")), List.of("amane-api"));
+        Jwt byScope = buildBotJwt(Map.of("scope", "openid bot:act-as"), List.of("amane-api"));
+        Jwt ordinary = buildBotJwt(Map.of("scope", "openid profile"), List.of("amane-api"));
+
+        assertThat(validator.validate(byRoles).hasErrors()).isFalse();
+        assertThat(validator.validate(byScope).hasErrors()).isFalse();
+        assertThat(validator.validate(ordinary).hasErrors()).isTrue();
+        assertThat(DiscordBotJwtSupport.isDiscordBotToken(null)).isFalse();
+        assertThat(DiscordBotJwtSupport.isDiscordBotToken(ordinary)).isFalse();
+    }
+
     private Jwt buildJwt(List<String> audience, Boolean emailVerified) {
         return new Jwt(
                 "token-value",
@@ -52,6 +77,19 @@ class AmaneJwtValidatorTest {
                         "aud", audience,
                         "email_verified", emailVerified
                 )
+        );
+    }
+
+    private Jwt buildBotJwt(Map<String, Object> extraClaims, List<String> audience) {
+        Map<String, Object> claims = new java.util.HashMap<>(extraClaims);
+        claims.put("sub", "service-account-amane-discord-bot");
+        claims.put("aud", audience);
+        return new Jwt(
+                "token-value",
+                Instant.now(),
+                Instant.now().plusSeconds(3600),
+                Map.of("alg", "RS256"),
+                claims
         );
     }
 }

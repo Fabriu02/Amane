@@ -10,6 +10,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -21,8 +23,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Resolves the authenticated OIDC identity into an Amane User and enforces the
  * account lifecycle authorization matrix (ADR-007 §2.2, RN-014, RN-016, RN-020..021).
+ * Also enforces Discord bot M2M delegation (ADR-010, F-BOT-001..004, RN-031).
  */
 public class AccountStatusFilter extends OncePerRequestFilter {
+
+    public static final String DISCORD_USER_ID_HEADER = "X-Discord-User-Id";
+    public static final String DISCORD_BOT_AUTHENTICATED_ATTRIBUTE = "amane.discordBotAuthenticated";
+
+    private static final Pattern SNOWFLAKE_PATTERN = Pattern.compile("^[0-9]{17,20}$");
+    private static final String BOT_LINK_ENDPOINT = "/api/v1/bot/discord/link";
 
     private final AuthenticateUserUseCase authenticateUserUseCase;
     private final ProblemDetailSecurityHandler securityHandler;
@@ -51,6 +60,36 @@ public class AccountStatusFilter extends OncePerRequestFilter {
         }
 
         Jwt jwt = jwtAuth.getToken();
+        if (DiscordBotJwtSupport.isDiscordBotToken(jwt)) {
+            handleDiscordBotToken(request, response, filterChain);
+            return;
+        }
+
+        // Ordinary end-user tokens may never impersonate a Discord user (ADR-010).
+        String discordHeader = request.getHeader(DISCORD_USER_ID_HEADER);
+        if (discordHeader != null && !discordHeader.isBlank()) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "Access Denied",
+                    "FORBIDDEN_BOT_HEADER",
+                    "Only the official Discord bot service may supply X-Discord-User-Id."
+            );
+            return;
+        }
+        if (request.getRequestURI().startsWith("/api/v1/bot/")) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "Access Denied",
+                    "BOT_ROLE_REQUIRED",
+                    "Endpoint restricted to official bot service account."
+            );
+            return;
+        }
+
         if (securityProperties.getOidc().isRequireEmailVerified()
                 && !Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"))) {
             securityHandler.writeProblem(
@@ -129,6 +168,91 @@ public class AccountStatusFilter extends OncePerRequestFilter {
             return;
         }
 
+        filterChain.doFilter(request, response);
+    }
+
+    private void handleDiscordBotToken(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
+        request.setAttribute(DISCORD_BOT_AUTHENTICATED_ATTRIBUTE, Boolean.TRUE);
+
+        String method = request.getMethod();
+        String path = request.getRequestURI();
+        if (HttpMethod.POST.matches(method) && BOT_LINK_ENDPOINT.equals(path)) {
+            // The Discord user is still redeeming its ephemeral code; no delegated Amane user yet.
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        String discordUserId = request.getHeader(DISCORD_USER_ID_HEADER);
+        if (discordUserId == null || !SNOWFLAKE_PATTERN.matcher(discordUserId.trim()).matches()) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.BAD_REQUEST,
+                    "Bad Request",
+                    "INVALID_DISCORD_USER_ID",
+                    "X-Discord-User-Id header must be a valid Discord snowflake."
+            );
+            return;
+        }
+
+        Optional<User> linkedUser = authenticateUserUseCase.findUserByIdentity("discord", discordUserId.trim());
+        if (linkedUser.isEmpty()) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "Access Denied",
+                    "DISCORD_ACCOUNT_NOT_LINKED",
+                    "Discord account is not linked to an active Amane profile."
+            );
+            return;
+        }
+
+        User user = linkedUser.get();
+        if (user.getAccountStatus() == AccountStatus.DELETED) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "Access Denied",
+                    "ACCOUNT_DELETED",
+                    "This account has been permanently deleted."
+            );
+            return;
+        }
+        if (user.getAccountStatus() == AccountStatus.PENDING_ONBOARDING
+                && !isAllowedDuringOnboarding(method, path)) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "Access Denied",
+                    "ONBOARDING_REQUIRED",
+                    "You must complete onboarding by choosing a username before accessing this resource."
+            );
+            return;
+        }
+        if (user.getAccountStatus() == AccountStatus.PENDING_DELETION
+                && !isAllowedDuringPendingDeletion(method, path)) {
+            securityHandler.writeProblem(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "Access Denied",
+                    "ACCOUNT_PENDING_DELETION",
+                    "Your account is scheduled for deletion. Reactivate your account to regain access."
+            );
+            return;
+        }
+
+        request.setAttribute(
+                AuthenticatedUser.REQUEST_ATTRIBUTE,
+                new AuthenticatedUser(user.getId(), user.getUsername(), user.getAccountStatus())
+        );
         filterChain.doFilter(request, response);
     }
 

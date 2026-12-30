@@ -31,7 +31,7 @@ public class AmaneJwtValidator implements OAuth2TokenValidator<Jwt> {
                 ));
             }
         }
-        if (requireEmailVerified) {
+        if (requireEmailVerified && !DiscordBotJwtSupport.isDiscordBotToken(jwt)) {
             Boolean emailVerified = jwt.getClaimAsBoolean("email_verified");
             if (!Boolean.TRUE.equals(emailVerified)) {
                 return OAuth2TokenValidatorResult.failure(new OAuth2Error(

@@ -88,6 +88,15 @@ class UserPersistenceAdapterTest {
         assertThat(adapter.saveIdentity(identity).externalId()).isEqualTo("sub-1");
         assertThat(adapter.findByIdentity("google", "sub-1")).isPresent();
 
+        when(userIdentityJpaRepository.findByUserIdAndAuthProvider(userId, "google"))
+                .thenReturn(Optional.of(identityEntity));
+        when(userIdentityJpaRepository.countByUserId(userId)).thenReturn(2L);
+        assertThat(adapter.findIdentityByUserIdAndProvider(userId, "google")).isPresent();
+        assertThat(adapter.findIdentity("google", "sub-1")).isPresent();
+        assertThat(adapter.countIdentitiesByUserId(userId)).isEqualTo(2L);
+        adapter.deleteIdentityByUserIdAndProvider(userId, "google");
+        verify(userIdentityJpaRepository).deleteByUserIdAndAuthProvider(userId, "google");
+
         NotificationPreferences prefs = new NotificationPreferences(userId, true, false, true, NOW);
         NotificationPreferencesJpaEntity prefsEntity = new NotificationPreferencesJpaEntity(
                 userId, true, false, true, NOW
@@ -142,7 +151,7 @@ class UserPersistenceAdapterTest {
 
         adapter.purgePersonalDataAndOrphans(userId);
 
-        verify(entityManager, times(9)).createNativeQuery(anyString());
-        verify(query, times(9)).executeUpdate();
+        verify(entityManager, times(10)).createNativeQuery(anyString());
+        verify(query, times(10)).executeUpdate();
     }
 }

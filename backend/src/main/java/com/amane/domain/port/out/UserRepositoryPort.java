@@ -24,5 +24,13 @@ public interface UserRepositoryPort {
 
     UserIdentity saveIdentity(UserIdentity identity);
 
+    Optional<UserIdentity> findIdentityByUserIdAndProvider(UUID userId, String authProvider);
+
+    Optional<UserIdentity> findIdentity(String authProvider, String externalId);
+
+    long countIdentitiesByUserId(UUID userId);
+
+    void deleteIdentityByUserIdAndProvider(UUID userId, String authProvider);
+
     List<User> findPendingDeletionDueAtOrBefore(Instant cutoff);
 }

@@ -21,6 +21,7 @@ import com.amane.domain.port.out.UserExportDataPort;
 import com.amane.domain.port.out.UserRepositoryPort;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +71,12 @@ public class AuthService implements
     @Transactional(readOnly = true)
     public User getUserById(UUID userId) {
         return loadUserOrThrow(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<User> findUserByIdentity(String authProvider, String externalId) {
+        return userRepositoryPort.findByIdentity(authProvider, externalId);
     }
 
     @Override

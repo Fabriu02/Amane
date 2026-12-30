@@ -8,6 +8,14 @@
   "resetPasswordAllowed": false,
   "editUsernameAllowed": false,
   "sslRequired": "none",
+  "roles": {
+    "realm": [
+      {
+        "name": "ROLE_DISCORD_BOT",
+        "description": "Trusted M2M role for the official Amane Discord Bot (ADR-010)"
+      }
+    ]
+  },
   "clients": [
     {
       "clientId": "amane-web",
@@ -41,9 +49,35 @@
         "roles",
         "email"
       ]
+    },
+    {
+      "clientId": "amane-discord-bot",
+      "name": "Amane Official Discord Bot (M2M)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "amane-discord-bot-local-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "roles"
+      ]
     }
   ],
   "users": [
+    {
+      "username": "service-account-amane-discord-bot",
+      "enabled": true,
+      "serviceAccountClientId": "amane-discord-bot",
+      "realmRoles": [
+        "ROLE_DISCORD_BOT"
+      ]
+    },
     {
       "username": "sakura",
       "enabled": true,

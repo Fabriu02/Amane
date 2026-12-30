@@ -199,4 +199,15 @@ class AuthServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "USER_NOT_FOUND");
     }
+
+    @Test
+    void findUserByIdentityDelegatesToUserRepository() {
+        User discordLinked = User.createPendingOnboarding(UUID.randomUUID(), "sakura@example.com", NOW);
+        when(userRepositoryPort.findByIdentity("discord", "123456789012345678"))
+                .thenReturn(Optional.of(discordLinked));
+
+        assertThat(authService.findUserByIdentity("discord", "123456789012345678"))
+                .contains(discordLinked);
+        assertThat(authService.findUserByIdentity("discord", "missing")).isEmpty();
+    }
 }

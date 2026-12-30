@@ -90,13 +90,30 @@ public class UserPersistenceAdapter implements
                 identity.linkedAt()
         );
         UserIdentityJpaEntity saved = userIdentityJpaRepository.save(entity);
-        return new UserIdentity(
-                saved.getId(),
-                saved.getUserId(),
-                saved.getAuthProvider(),
-                saved.getExternalId(),
-                saved.getLinkedAt()
-        );
+        return toDomainIdentity(saved);
+    }
+
+    @Override
+    public Optional<UserIdentity> findIdentityByUserIdAndProvider(UUID userId, String authProvider) {
+        return userIdentityJpaRepository.findByUserIdAndAuthProvider(userId, authProvider)
+                .map(this::toDomainIdentity);
+    }
+
+    @Override
+    public Optional<UserIdentity> findIdentity(String authProvider, String externalId) {
+        return userIdentityJpaRepository.findByAuthProviderAndExternalId(authProvider, externalId)
+                .map(this::toDomainIdentity);
+    }
+
+    @Override
+    public long countIdentitiesByUserId(UUID userId) {
+        return userIdentityJpaRepository.countByUserId(userId);
+    }
+
+    @Override
+    public void deleteIdentityByUserIdAndProvider(UUID userId, String authProvider) {
+        userIdentityJpaRepository.deleteByUserIdAndAuthProvider(userId, authProvider);
+        userIdentityJpaRepository.flush();
     }
 
     @Override
@@ -181,6 +198,7 @@ public class UserPersistenceAdapter implements
 
     @Override
     public void purgePersonalDataAndOrphans(UUID userId) {
+        executeDelete("DELETE FROM discord_link_tokens WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM user_identities WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM notification_preferences WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM notifications WHERE user_id = :userId", userId);
@@ -212,6 +230,16 @@ public class UserPersistenceAdapter implements
             return ts.toInstant();
         }
         return Instant.parse(value.toString());
+    }
+
+    private UserIdentity toDomainIdentity(UserIdentityJpaEntity entity) {
+        return new UserIdentity(
+                entity.getId(),
+                entity.getUserId(),
+                entity.getAuthProvider(),
+                entity.getExternalId(),
+                entity.getLinkedAt()
+        );
     }
 
     private User toDomain(UserJpaEntity entity) {

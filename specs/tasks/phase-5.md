@@ -9,7 +9,7 @@
 
 ## Bloque 1 — Backend: Autenticación M2M y Vinculación Segura de Discord (`ADR-010`, `F-BOT-001`)
 
-- [ ] **T-032 — Migración `V003`, cliente OIDC `amane-discord-bot` y delegación M2M en Spring Security:**
+- [x] **T-032 — Migración `V003`, cliente OIDC `amane-discord-bot` y delegación M2M en Spring Security:**
   - **Requisitos / Invariantes:** `F-BOT-001..004`, `RN-013..016`, `RN-020..021`, `RN-034`, `ADR-007`, `ADR-010`.
   - **Alcance:**
     - Crear migración Flyway `V003__discord_link_tokens.sql` (`discord_link_tokens` en 3FN con `token_hash` SHA-256 único, `expires_at` y `consumed_at`).
@@ -18,7 +18,7 @@
   - **Criterio `Given / When / Then`:**
     - *Given* un JWT M2M válido con `ROLE_DISCORD_BOT` y `X-Discord-User-Id` vinculado a un usuario `ACTIVE`, *When* invoca `/api/v1/me/list`, *Then* responde `200` en nombre de ese usuario; *Given* un Snowflake no vinculado, *Then* responde `403 DISCORD_ACCOUNT_NOT_LINKED`; *Given* un JWT de usuario normal enviando `X-Discord-User-Id`, *Then* responde `403 FORBIDDEN_BOT_HEADER`.
 
-- [ ] **T-033 — Casos de uso y endpoints de vinculación, desvinculación y resolución Discord:**
+- [x] **T-033 — Casos de uso y endpoints de vinculación, desvinculación y resolución Discord:**
   - **Requisitos / Invariantes:** `F-BOT-001`, `F-BOT-003`, `RN-014`, `RN-031`, `ADR-010`.
   - **Alcance:**
     - Implementar `ManageDiscordLinkUseCase` y endpoints: `GET /api/v1/me/discord-link`, `POST /api/v1/me/discord-link/token` (formato `AMN-XXXXXX`, TTL 10 min, invalidación de previos activos), `DELETE /api/v1/me/discord-link` (impidiendo borrar la última identidad del usuario con `422 CANNOT_UNLINK_LAST_IDENTITY`), `POST /api/v1/bot/discord/link` y `GET /api/v1/bot/discord/users/{discordUserId}` (restringidos a `ROLE_DISCORD_BOT` y aplicando `404` silencioso si media `UserBlock` entre solicitante y consultado, `RN-031`).

@@ -72,6 +72,37 @@ class InitialSchemaMigrationIT {
         }
     }
 
+    @Test
+    void createsDiscordLinkTokensTableWithUniqueTokenHashAndUserCascade() throws Exception {
+        try (Connection conn = openConnection()) {
+            UUID userId = UUID.randomUUID();
+            insertUser(conn, userId, "Link01");
+            String hash = "a".repeat(64);
+            insertDiscordLinkToken(conn, userId, hash);
+
+            assertThatThrownBy(() -> insertDiscordLinkToken(conn, userId, hash))
+                    .isInstanceOf(SQLException.class);
+
+            conn.createStatement().executeUpdate("DELETE FROM users WHERE id = '" + userId + "'");
+            try (ResultSet rs = conn.createStatement()
+                    .executeQuery("SELECT COUNT(*) FROM discord_link_tokens WHERE user_id = '" + userId + "'")) {
+                rs.next();
+                assertThat(rs.getInt(1)).isZero();
+            }
+        }
+    }
+
+    private void insertDiscordLinkToken(Connection conn, UUID userId, String tokenHash) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO discord_link_tokens (id, user_id, token_hash, expires_at, created_at) "
+                        + "VALUES (?, ?, ?, NOW() + INTERVAL '10 minutes', NOW())")) {
+            ps.setObject(1, UUID.randomUUID());
+            ps.setObject(2, userId);
+            ps.setString(3, tokenHash);
+            ps.executeUpdate();
+        }
+    }
+
     private Connection openConnection() throws SQLException {
         return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }

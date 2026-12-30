@@ -2083,7 +2083,7 @@ components:
       properties:
         code:
           type: string
-          pattern: '^AMN-[A-Z0-9]{6,10}$'
+          pattern: '^[aA][mM][nN]-[a-zA-Z0-9]{6,10}$'
         discordUserId:
           type: string
           pattern: '^[0-9]{17,20}$'
