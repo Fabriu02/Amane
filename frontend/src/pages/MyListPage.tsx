@@ -18,20 +18,11 @@ import {
   useToast,
   type TabOption,
 } from '../components/ui';
-import { useI18n } from '../i18n/I18nContext';
+import { formatMessage, useI18n } from '../i18n/I18nContext';
 import { CANONICAL_GENRES, formatGenreLabel, scoreFlexibleAnimeMatch } from '../utils/animeSearch';
 
-const FILTER_TABS: Array<TabOption<'ALL' | WatchStatus>> = [
-  { value: 'ALL', label: 'Todos' },
-  { value: 'WATCHING', label: 'Viendo' },
-  { value: 'PLANNING', label: 'Planificados' },
-  { value: 'COMPLETED', label: 'Completados' },
-  { value: 'ON_HOLD', label: 'En pausa' },
-  { value: 'DROPPED', label: 'Abandonados' },
-];
-
 function chipClass(active: boolean): string {
-  return `min-h-7 rounded-[4px] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-all active:scale-[0.98] ${
+  return `min-h-8 rounded-[4px] px-3 py-1 font-mono text-xs uppercase tracking-wider transition-all active:scale-[0.98] ${
     active
       ? 'bg-[#E11D48] font-semibold text-white'
       : 'border border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-600 hover:text-white'
@@ -53,6 +44,7 @@ function EpisodeProgressControl({
   onIncrement: () => void;
   onSet: (targetEpisode: number) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState(String(episodesWatched));
 
   useEffect(() => {
@@ -91,48 +83,48 @@ function EpisodeProgressControl({
 
   return (
     <div
-      className="flex min-h-8 items-center rounded-[4px] border border-zinc-800 bg-[#111114]"
-      title="Escribí la cantidad de episodios vistos y presioná Enter, o usá los botones - y +"
+      className="flex min-h-9 items-center rounded-[4px] border border-zinc-800 bg-[#111114]"
+      title={t.episodeControlTitle}
     >
-      <span title={atZero ? 'Ya estás en 0 episodios vistos' : undefined}>
+      <span title={atZero ? t.alreadyZeroEpisodes : undefined}>
         <button
           type="button"
           onClick={onDecrement}
           disabled={atZero || busy}
-          aria-label="Restar 1 episodio"
-          title={atZero ? 'Ya estás en 0 episodios vistos' : 'Restar 1 episodio'}
-          className="inline-flex h-8 w-8 items-center justify-center text-zinc-300 transition-all hover:bg-zinc-800 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+          aria-label={t.subtractEpisode}
+          title={atZero ? t.alreadyZeroEpisodes : t.subtractEpisode}
+          className="inline-flex h-9 w-9 items-center justify-center text-zinc-300 transition-all hover:bg-zinc-800 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
         >
-          <Minus className="h-3.5 w-3.5" />
+          <Minus className="h-4 w-4" />
         </button>
       </span>
 
-      <div className="flex items-center gap-1 border-x border-zinc-800 px-2 py-0.5 font-mono text-xs">
+      <div className="flex items-center gap-1 border-x border-zinc-800 px-2.5 py-0.5 font-mono text-sm">
         <input
           type="text"
           inputMode="numeric"
           disabled={busy}
-          aria-label="Cantidad de episodios vistos"
+          aria-label={t.episodesWatchedAria}
           value={draft}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
           onBlur={commit}
           onKeyDown={handleKeyDown}
-          className="w-10 bg-transparent py-0.5 text-right font-mono text-xs font-semibold text-white focus:outline-none disabled:opacity-50"
+          className="w-11 bg-transparent py-0.5 text-right font-mono text-sm font-semibold text-white focus:outline-none disabled:opacity-50"
         />
         <span className="text-zinc-400">/{totalEpisodes ?? '∞'}</span>
       </div>
 
-      <span title={atMax ? 'Ya alcanzaste el total de episodios emitidos' : undefined}>
+      <span title={atMax ? t.alreadyMaxEpisodes : undefined}>
         <button
           type="button"
           onClick={onIncrement}
           disabled={atMax || busy}
-          aria-label="Sumar 1 episodio"
-          title={atMax ? 'Ya alcanzaste el total de episodios emitidos' : 'Sumar 1 episodio'}
-          className="inline-flex h-8 w-8 items-center justify-center text-zinc-200 transition-all hover:bg-[#E11D48] hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+          aria-label={t.addEpisode}
+          title={atMax ? t.alreadyMaxEpisodes : t.addEpisode}
+          className="inline-flex h-9 w-9 items-center justify-center text-zinc-200 transition-all hover:bg-[#E11D48] hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
         </button>
       </span>
     </div>
@@ -143,6 +135,15 @@ export function MyListPage() {
   const queryClient = useQueryClient();
   const { formatTitle, lang, t } = useI18n();
   const { notify } = useToast();
+
+  const filterTabs: Array<TabOption<'ALL' | WatchStatus>> = [
+    { value: 'ALL', label: t.statusTabAll },
+    { value: 'WATCHING', label: t.statusTabWatching },
+    { value: 'PLANNING', label: t.statusTabPlanning },
+    { value: 'COMPLETED', label: t.statusTabCompleted },
+    { value: 'ON_HOLD', label: t.statusTabOnHold },
+    { value: 'DROPPED', label: t.statusTabDropped },
+  ];
 
   const [tab, setTab] = useState<'ALL' | WatchStatus>('ALL');
   const [rawListQuery, setRawListQuery] = useState('');
@@ -263,7 +264,7 @@ export function MyListPage() {
       await refresh();
       notify(successMsg, 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'No pudimos guardar el cambio.', 'error');
+      notify(err instanceof Error ? err.message : t.saveChangeError, 'error');
     } finally {
       setBusyAnimeId(null);
     }
@@ -273,27 +274,27 @@ export function MyListPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">Seguimiento personal</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-white">Mi Lista</h1>
+          <p className="font-mono text-xs uppercase tracking-[0.16em] text-zinc-400">{t.personalTrackerEyebrow}</p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">{t.myList}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
-            leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" />}
+            leftIcon={<ArrowRightLeft className="h-4 w-4" />}
             onClick={() => setTransferOpen(true)}
           >
             {t.malTransferOpen}
           </Button>
           <Link
             to="/"
-            className="inline-flex min-h-10 items-center rounded-[4px] border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
+            className="inline-flex min-h-10 items-center rounded-[4px] border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
           >
-            + Explorar catálogo
+            + {t.exploreCatalog}
           </Link>
         </div>
       </div>
 
-      <Tabs label="Filtrar obras por estado" value={tab} options={FILTER_TABS} onChange={setTab} />
+      <Tabs label={t.filterByStatusAria} value={tab} options={filterTabs} onChange={setTab} />
 
       <div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -308,7 +309,7 @@ export function MyListPage() {
                 rawListQuery ? (
                   <button
                     type="button"
-                    aria-label="Limpiar búsqueda"
+                    aria-label={t.clearSearch}
                     onClick={() => setRawListQuery('')}
                     className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white"
                   >
@@ -358,16 +359,16 @@ export function MyListPage() {
       ) : visibleEntries.length === 0 ? (
         hasActiveFilters ? (
           <div className="space-y-3 border-b border-zinc-800/80 py-16 text-center">
-            <p className="text-sm font-medium text-zinc-200">No hay obras que coincidan con estos filtros.</p>
-            <p className="text-xs text-zinc-400">Probá con otro género o limpiá la búsqueda.</p>
+            <p className="text-base font-medium text-zinc-200">{t.listFilteredEmptyTitle}</p>
+            <p className="text-sm text-zinc-400">{t.listFilteredEmptyHint}</p>
             <Button variant="secondary" size="sm" onClick={clearListFilters}>
               {t.clearFilters}
             </Button>
           </div>
         ) : (
           <div className="space-y-3 border-b border-zinc-800/80 py-16 text-center">
-            <p className="text-sm font-medium text-zinc-200">No tenés obras en esta categoría.</p>
-            <p className="text-xs text-zinc-400">Buscá una serie o película en el catálogo para empezar tu registro.</p>
+            <p className="text-base font-medium text-zinc-200">{t.listCategoryEmptyTitle}</p>
+            <p className="text-sm text-zinc-400">{t.listCategoryEmptyHint}</p>
           </div>
         )
       ) : (
@@ -386,7 +387,7 @@ export function MyListPage() {
                   <div className="flex min-w-0 items-center gap-4">
                     <Link
                       to={`/anime/${entry.anime.id}`}
-                      className="h-16 w-11 shrink-0 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/10"
+                      className="h-20 w-14 shrink-0 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/10"
                     >
                       <CoverImage src={entry.anime.coverImageUrl} title={shownTitle} compact />
                     </Link>
@@ -395,27 +396,27 @@ export function MyListPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={`/anime/${entry.anime.id}`}
-                          className="truncate text-sm font-semibold text-white transition-colors hover:text-[#E11D48]"
+                          className="truncate text-base font-semibold text-white transition-colors hover:text-[#E11D48]"
                         >
                           {shownTitle}
                         </Link>
                         {entry.rewatchActive && (
-                          <span className="rounded-[3px] border border-[#E11D48]/50 bg-[#E11D48]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-rose-200">
-                            Repitiendo
+                          <span className="rounded-[3px] border border-[#E11D48]/50 bg-[#E11D48]/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-rose-200">
+                            {t.rewatchingBadge}
                           </span>
                         )}
                         {entry.rewatchCount > 0 && (
-                          <span className="font-mono text-[11px] text-zinc-400">
-                            ({entry.rewatchCount} {entry.rewatchCount === 1 ? 'repetición' : 'repeticiones'})
+                          <span className="font-mono text-xs text-zinc-400">
+                            ({entry.rewatchCount} {entry.rewatchCount === 1 ? t.rewatchSingular : t.rewatchPlural})
                           </span>
                         )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
                         <WatchStatusBadge status={entry.status} />
-                        <span className="font-mono text-[11px] uppercase text-zinc-400">{entry.anime.format}</span>
+                        <span className="font-mono text-xs uppercase text-zinc-400">{entry.anime.format}</span>
                         {pct !== null && (
-                          <div className="h-1 w-28 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+                          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
                             <div className="h-full bg-[#E11D48] transition-all" style={{ width: `${pct}%` }} />
                           </div>
                         )}
@@ -425,20 +426,21 @@ export function MyListPage() {
                         <div className="flex flex-wrap gap-1">
                           {(entry.anime.genres ?? []).slice(0, 3).map((genre) => {
                             const active = selectedGenre.toLowerCase() === genre.toLowerCase();
+                            const genreLabel = formatGenreLabel(genre, lang);
                             return (
                               <button
                                 key={genre}
                                 type="button"
                                 onClick={() => setSelectedGenre(genre)}
                                 aria-pressed={active}
-                                title={`Filtrar mi lista por ${formatGenreLabel(genre, lang)}`}
-                                className={`rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                                title={formatMessage(t.filterListByGenreTitle, { genre: genreLabel })}
+                                className={`rounded-[3px] border px-2 py-0.5 font-mono text-[11px] transition-colors ${
                                   active
                                     ? 'border-[#E11D48] bg-[#E11D48]/15 text-rose-200'
                                     : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-[#E11D48] hover:text-white'
                                 }`}
                               >
-                                {formatGenreLabel(genre, lang)}
+                                {genreLabel}
                               </button>
                             );
                           })}
@@ -456,27 +458,27 @@ export function MyListPage() {
                         void runAction(
                           entry.anime.id,
                           () => api.updateProgress(entry.anime.id, 'DECREMENT'),
-                          `Progreso actualizado en "${shownTitle}".`,
+                          formatMessage(t.progressUpdatedToast, { title: shownTitle }),
                         )
                       }
                       onIncrement={() =>
                         void runAction(
                           entry.anime.id,
                           () => api.updateProgress(entry.anime.id, 'INCREMENT'),
-                          `+1 episodio registrado en "${shownTitle}".`,
+                          formatMessage(t.progressIncrementedToast, { title: shownTitle }),
                         )
                       }
                       onSet={(target) =>
                         void runAction(
                           entry.anime.id,
                           () => api.updateProgress(entry.anime.id, 'SET', target),
-                          `Progreso actualizado a ${target} episodios.`,
+                          formatMessage(t.progressSetToast, { count: target }),
                         )
                       }
                     />
 
                     <SelectField
-                      label={`Estado de ${shownTitle}`}
+                      label={formatMessage(t.entryStatusAria, { title: shownTitle })}
                       hideLabel
                       compact
                       disabled={isBusy}
@@ -485,21 +487,21 @@ export function MyListPage() {
                         void runAction(
                           entry.anime.id,
                           () => api.updateEntry(entry.anime.id, { status: e.target.value as WatchStatus }),
-                          `Estado actualizado en "${shownTitle}".`,
+                          formatMessage(t.statusUpdatedToast, { title: shownTitle }),
                         )
                       }
                     >
-                      <option value="WATCHING">Viendo</option>
-                      <option value="PLANNING">Planificado</option>
+                      <option value="WATCHING">{t.watchStatusWatching}</option>
+                      <option value="PLANNING">{t.watchStatusPlanning}</option>
                       <option value="COMPLETED" disabled={!canComplete}>
-                        Completado {!canComplete ? '(en emisión)' : ''}
+                        {t.watchStatusCompleted} {!canComplete ? t.airingSuffix : ''}
                       </option>
-                      <option value="ON_HOLD">En pausa</option>
-                      <option value="DROPPED">Abandonado</option>
+                      <option value="ON_HOLD">{t.watchStatusOnHold}</option>
+                      <option value="DROPPED">{t.watchStatusDropped}</option>
                     </SelectField>
 
                     <SelectField
-                      label={`Calificación de ${shownTitle}`}
+                      label={formatMessage(t.entryScoreAria, { title: shownTitle })}
                       hideLabel
                       compact
                       disabled={isBusy}
@@ -509,11 +511,13 @@ export function MyListPage() {
                         void runAction(
                           entry.anime.id,
                           () => api.updateEntry(entry.anime.id, { score: nextScore }),
-                          nextScore ? `Calificación ★ ${nextScore} guardada.` : 'Calificación quitada.',
+                          nextScore
+                            ? formatMessage(t.scoreSavedToast, { score: nextScore })
+                            : t.scoreClearedToast,
                         );
                       }}
                     >
-                      <option value="">Sin nota</option>
+                      <option value="">{t.unrated}</option>
                       {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
                         <option key={n} value={n}>
                           ★ {n}
@@ -526,17 +530,17 @@ export function MyListPage() {
                         variant="secondary"
                         size="sm"
                         disabled={isBusy}
-                        title="Volver a ver desde el episodio 0 conservando tu historial"
+                        title={t.rewatchButtonTitle}
                         leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
                         onClick={() =>
                           void runAction(
                             entry.anime.id,
                             () => api.startRewatch(entry.anime.id),
-                            `Iniciaste una nueva repetición de "${shownTitle}".`,
+                            formatMessage(t.rewatchStartedToast, { title: shownTitle }),
                           )
                         }
                       >
-                        Repetir
+                        {t.rewatchButton}
                       </Button>
                     )}
 
@@ -546,17 +550,17 @@ export function MyListPage() {
                         tone="danger"
                         size="sm"
                         disabled={isBusy}
-                        title="Cancelar la repetición actual"
+                        title={t.cancelRewatchButtonTitle}
                         leftIcon={<XCircle className="h-3.5 w-3.5" />}
                         onClick={() =>
                           void runAction(
                             entry.anime.id,
                             () => api.cancelRewatch(entry.anime.id),
-                            'Repetición cancelada.',
+                            t.rewatchCancelledToast,
                           )
                         }
                       >
-                        Cancelar rep.
+                        {t.cancelRewatchButton}
                       </Button>
                     )}
 
@@ -570,60 +574,60 @@ export function MyListPage() {
                           setNoteDraft(entry.notes ?? '');
                         }
                       }}
-                      aria-label={`Nota personal de ${shownTitle}`}
+                      aria-label={formatMessage(t.personalNoteAria, { title: shownTitle })}
                       aria-expanded={editingNoteId === entry.id}
-                      title={entry.notes ? 'Ver o editar tu nota personal' : 'Agregar nota personal'}
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-[4px] border transition-all active:scale-95 ${
+                      title={entry.notes ? t.editPersonalNoteTitle : t.addPersonalNoteTitle}
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-[4px] border transition-all active:scale-95 ${
                         entry.notes
                           ? 'border-[#E11D48]/60 bg-[#E11D48]/15 text-rose-200'
                           : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-zinc-600 hover:text-white'
                       }`}
                     >
-                      <StickyNote className="h-3.5 w-3.5" />
+                      <StickyNote className="h-4 w-4" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setEntryToDelete(entry)}
-                      aria-label={`Quitar ${shownTitle} de tu lista`}
-                      title="Quitar de mi lista"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-zinc-800 bg-[#111114] text-zinc-400 transition-all hover:border-red-500/60 hover:text-red-300 active:scale-95"
+                      aria-label={formatMessage(t.removeFromListAria, { title: shownTitle })}
+                      title={t.removeFromListTitle}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-zinc-800 bg-[#111114] text-zinc-400 transition-all hover:border-red-500/60 hover:text-red-300 active:scale-95"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
 
                 {editingNoteId === entry.id && (
-                  <div className="mt-4 space-y-3 rounded-[4px] border border-zinc-800 bg-[#111114]/60 p-4 sm:ml-15">
+                  <div className="mt-4 space-y-3 rounded-[4px] border border-zinc-800 bg-[#111114]/60 p-4 sm:ml-18">
                     <TextArea
-                      label="Nota personal"
+                      label={t.personalNoteLabel}
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
                       maxLength={500}
                       rows={2}
-                      placeholder="Anotá qué te pareció, por dónde vas o recordatorios personales..."
-                      hint="La visibilidad de tus notas se controla desde Ajustes."
+                      placeholder={t.personalNotePlaceholder}
+                      hint={t.personalNoteHint}
                     />
                     <div className="flex justify-end gap-2">
                       <Button variant="secondary" size="sm" onClick={() => setEditingNoteId(null)} disabled={isBusy}>
-                        Cancelar
+                        {t.cancel}
                       </Button>
                       <Button
                         variant="primary"
                         size="sm"
                         loading={isBusy}
-                        loadingText="Guardando..."
+                        loadingText={t.saving}
                         onClick={async () => {
                           await runAction(
                             entry.anime.id,
                             () => api.updateEntry(entry.anime.id, { notes: noteDraft.trim() || null }),
-                            'Nota personal guardada.',
+                            t.noteSavedToast,
                           );
                           setEditingNoteId(null);
                         }}
                       >
-                        Guardar nota
+                        {t.saveNote}
                       </Button>
                     </div>
                   </div>
@@ -636,13 +640,13 @@ export function MyListPage() {
 
       <ConfirmModal
         open={entryToDelete !== null}
-        title="¿Quitar esta obra de tu lista?"
+        title={t.removeEntryConfirmTitle}
         description={
           entryToDelete
-            ? `Se eliminarán tu progreso de episodios, calificación y notas personales de "${formatTitle(entryToDelete.anime)}". Podrás volver a agregarla cuando quieras.`
+            ? formatMessage(t.removeEntryConfirmDescription, { title: formatTitle(entryToDelete.anime) })
             : ''
         }
-        confirmLabel="Quitar de mi lista"
+        confirmLabel={t.removeFromListTitle}
         loading={entryToDelete !== null && busyAnimeId === entryToDelete.anime.id}
         onCancel={() => setEntryToDelete(null)}
         onConfirm={async () => {
@@ -651,7 +655,7 @@ export function MyListPage() {
           await runAction(
             target.anime.id,
             () => api.deleteEntry(target.anime.id),
-            `"${formatTitle(target.anime)}" se quitó de tu lista.`,
+            formatMessage(t.entryRemovedToast, { title: formatTitle(target.anime) }),
           );
           setEntryToDelete(null);
         }}

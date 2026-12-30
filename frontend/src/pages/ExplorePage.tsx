@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Info, Search, X } from 'lucide-react';
+import { ArrowUpRight, Info, LogIn, Search, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -16,23 +16,23 @@ import { AnimeCard } from '../components/AnimeCard';
 import { CoverImage } from '../components/CoverImage';
 import { AnimeGridSkeleton } from '../components/Skeletons';
 import { Button, SelectField, TextInput } from '../components/ui';
-import { useI18n } from '../i18n/I18nContext';
+import { formatMessage, translateSeason, useI18n } from '../i18n/I18nContext';
 import { CANONICAL_GENRES, formatGenreLabel } from '../utils/animeSearch';
-
-const FORMATS: Array<{ value: '' | AnimeFormat; label: string }> = [
-  { value: '', label: 'Todos' },
-  { value: 'TV', label: 'TV' },
-  { value: 'MOVIE', label: 'Película' },
-  { value: 'OVA', label: 'OVA' },
-  { value: 'ONA', label: 'ONA' },
-  { value: 'SPECIAL', label: 'Especial' },
-];
 
 export function ExplorePage() {
   const { user, loginWithOidc } = useAuth();
   const { t, formatTitle, lang } = useI18n();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const formats: Array<{ value: '' | AnimeFormat; label: string }> = [
+    { value: '', label: t.formatAll },
+    { value: 'TV', label: 'TV' },
+    { value: 'MOVIE', label: t.formatMovie },
+    { value: 'OVA', label: 'OVA' },
+    { value: 'ONA', label: 'ONA' },
+    { value: 'SPECIAL', label: t.formatSpecial },
+  ];
 
   const genreParam = searchParams.get('genre') ?? '';
   const [rawQuery, setRawQuery] = useState('');
@@ -258,7 +258,7 @@ export function ExplorePage() {
               rawQuery ? (
                 <button
                   type="button"
-                  aria-label="Limpiar búsqueda"
+                  aria-label={t.clearSearch}
                   onClick={() => {
                     setRawQuery('');
                     setDropdownOpen(false);
@@ -275,7 +275,12 @@ export function ExplorePage() {
           {dropdownVisible && (
             <div className="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-[4px] border border-zinc-800 bg-[#111114] shadow-[0_18px_44px_-14px_rgba(0,0,0,0.95)]">
               {suggestionItems.length > 0 ? (
-                <ul id={listboxId} role="listbox" aria-label="Sugerencias de títulos" className="max-h-96 overflow-y-auto">
+                <ul
+                  id={listboxId}
+                  role="listbox"
+                  aria-label={t.titleSuggestionsAria}
+                  className="max-h-96 overflow-y-auto"
+                >
                   {suggestionItems.map((item, index) => {
                     const title = formatTitle(item);
                     const altTitle =
@@ -315,14 +320,14 @@ export function ExplorePage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-white">{title}</span>
+                            <span className="truncate text-sm font-semibold text-white">{title}</span>
                             {rating != null && (
-                              <span className="shrink-0 font-mono text-[11px] text-zinc-200">
+                              <span className="shrink-0 font-mono text-xs text-zinc-200">
                                 ★ {rating.toFixed(1)}
                               </span>
                             )}
                           </div>
-                          <p className="truncate font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                          <p className="truncate font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                             {altTitle ? `${altTitle} · ` : ''}
                             {meta}
                           </p>
@@ -332,8 +337,8 @@ export function ExplorePage() {
                   })}
                 </ul>
               ) : (
-                <p role="status" className="px-3 py-3 text-xs text-zinc-400">
-                  {suggestLoading || searchLoading ? 'Buscando títulos...' : 'Sin coincidencias todavía.'}
+                <p role="status" className="px-3 py-3 text-sm text-zinc-400">
+                  {suggestLoading || searchLoading ? t.searchingTitles : t.noMatchesYet}
                 </p>
               )}
             </div>
@@ -342,15 +347,15 @@ export function ExplorePage() {
 
         <div className="flex flex-wrap items-end gap-4">
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-zinc-300">Formato</span>
-            <div role="group" aria-label="Filtrar por formato" className="flex flex-wrap items-center gap-1">
-              {FORMATS.map((f) => (
+            <span className="block text-sm font-medium text-zinc-300">{t.formatLabel}</span>
+            <div role="group" aria-label={t.filterByFormatAria} className="flex flex-wrap items-center gap-1">
+              {formats.map((f) => (
                 <button
-                  key={f.label}
+                  key={f.value || 'ALL'}
                   type="button"
                   aria-pressed={format === f.value}
                   onClick={() => setFormat(f.value)}
-                  className={`min-h-8 rounded-[4px] px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all active:scale-[0.98] ${
+                  className={`min-h-9 rounded-[4px] px-3 py-1.5 font-mono text-xs uppercase tracking-wider transition-all active:scale-[0.98] ${
                     format === f.value
                       ? 'bg-[#E11D48] font-semibold text-white'
                       : 'border border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-600 hover:text-white'
@@ -362,7 +367,7 @@ export function ExplorePage() {
             </div>
           </div>
 
-          <div className="w-48">
+          <div className="w-52">
             <SelectField
               label={t.genreLabel}
               compact
@@ -389,13 +394,10 @@ export function ExplorePage() {
       {catalogDegraded && (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-[4px] border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs text-amber-100"
+          className="flex items-start gap-3 rounded-[4px] border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-sm text-amber-100"
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-          <p>
-            El proveedor externo responde con demora. Estás viendo los títulos guardados en Amane mientras se restablece
-            la conexión.
-          </p>
+          <p>{t.catalogDegradedBanner}</p>
         </div>
       )}
 
@@ -403,9 +405,11 @@ export function ExplorePage() {
         <section className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-4">
             <div className="flex items-baseline gap-3">
-              <h1 className="font-display text-xl font-bold tracking-tight text-white">Resultados</h1>
+              <h1 className="font-display text-xl font-bold tracking-tight text-white">{t.resultsTitle}</h1>
               <span className="font-mono text-xs text-zinc-400">
-                {searchLoading ? 'Buscando...' : `${searchData?.totalElements ?? 0} obras encontradas`}
+                {searchLoading
+                  ? t.searching
+                  : formatMessage(t.worksFoundCount, { count: searchData?.totalElements ?? 0 })}
               </span>
             </div>
             <Button variant="secondary" size="sm" onClick={clearFilters}>
@@ -417,10 +421,8 @@ export function ExplorePage() {
             <AnimeGridSkeleton count={6} />
           ) : searchData && searchData.content.length === 0 ? (
             <div className="space-y-3 py-16 text-center">
-              <p className="text-sm font-medium text-zinc-200">No encontramos obras con esos criterios.</p>
-              <p className="text-xs text-zinc-400">
-                Probá con otro título, quitá el filtro de género o el de formato.
-              </p>
+              <p className="text-base font-medium text-zinc-200">{t.searchEmptyTitle}</p>
+              <p className="text-sm text-zinc-400">{t.searchEmptyHint}</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
@@ -433,17 +435,17 @@ export function ExplorePage() {
       ) : (
         <>
           {spotlight && (
-            <section className="grid gap-6 border-b border-zinc-800/90 pb-10 md:grid-cols-[144px_1fr_auto] md:items-end">
+            <section className="grid gap-6 border-b border-zinc-800/90 pb-10 md:grid-cols-[156px_1fr_auto] md:items-end">
               <Link
                 to={`/anime/${spotlight.id}`}
-                className="aspect-[2/3] w-36 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/15 transition-all hover:ring-[#E11D48] md:w-full"
+                className="aspect-[2/3] w-40 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/15 transition-all hover:ring-[#E11D48] md:w-full"
               >
                 <CoverImage src={spotlight.coverImageUrl} title={formatTitle(spotlight)} />
               </Link>
 
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">
-                  <span className="font-semibold text-[#E11D48]">#01 DESTACADO HOY</span>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase tracking-[0.16em] text-zinc-400">
+                  <span className="font-semibold text-[#E11D48]">{t.featuredToday}</span>
                   <span>/</span>
                   <span>{spotlight.format}</span>
                   {spotlight.seasonYear && (
@@ -471,24 +473,30 @@ export function ExplorePage() {
                 <div className="flex flex-wrap items-center gap-4 pt-1">
                   <Link
                     to={`/anime/${spotlight.id}`}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[4px] border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-[4px] border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
                   >
-                    <span>Ver ficha completa</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    <span>{t.viewFullDetails}</span>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <span className="font-mono text-xs text-zinc-400">
-                    {spotlight.totalEpisodes ? `${spotlight.totalEpisodes} episodios` : 'En emisión'}
+                    {spotlight.totalEpisodes
+                      ? formatMessage(t.episodesCount, { count: spotlight.totalEpisodes })
+                      : t.airingBadge}
                   </span>
                 </div>
               </div>
 
               {!user && (
-                <div className="space-y-3 border-t border-zinc-800 pt-4 md:max-w-[240px] md:border-l md:border-t-0 md:pl-6 md:pt-0">
-                  <p className="text-xs leading-relaxed text-zinc-300">
-                    Llevá tu registro de episodios al día y compartí recomendaciones directas con tus amigos.
-                  </p>
-                  <Button variant="primary" fullWidth onClick={() => void loginWithOidc()}>
-                    Iniciar sesión
+                <div className="space-y-3 border-t border-zinc-800 pt-4 md:max-w-[260px] md:border-l md:border-t-0 md:pl-6 md:pt-0">
+                  <p className="text-sm leading-relaxed text-zinc-300">{t.guestExploreCta}</p>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    leftIcon={<LogIn className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => void loginWithOidc()}
+                  >
+                    {t.signIn}
                   </Button>
                 </div>
               )}
@@ -499,7 +507,7 @@ export function ExplorePage() {
             <section className="space-y-6">
               <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-3">
                 <span className="font-mono text-xs text-[#E11D48]">01</span>
-                <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+                <h2 className="font-display text-lg font-bold uppercase tracking-wider text-white">
                   {t.communityTopTitle}
                 </h2>
               </div>
@@ -516,7 +524,7 @@ export function ExplorePage() {
               <span className="font-mono text-xs text-[#E11D48]">
                 {communityTop && communityTop.items.length > 0 ? '02' : '01'}
               </span>
-              <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+              <h2 className="font-display text-lg font-bold uppercase tracking-wider text-white">
                 {t.trendingTitle}
               </h2>
             </div>
@@ -537,38 +545,38 @@ export function ExplorePage() {
                 <span className="font-mono text-xs text-[#E11D48]">
                   {communityTop && communityTop.items.length > 0 ? '03' : '02'}
                 </span>
-                <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
+                <h2 className="font-display text-lg font-bold uppercase tracking-wider text-white">
                   {t.seasonalTitle}
                 </h2>
                 <span className="font-mono text-xs text-zinc-400">
-                  {seasonal?.season ?? 'FALL'} {seasonal?.seasonYear ?? 2026}
+                  {translateSeason(seasonal?.season ?? 'FALL', t)} {seasonal?.seasonYear ?? 2026}
                 </span>
               </div>
 
-              <div role="group" aria-label="Ordenar temporada" className="flex items-center gap-2 font-mono text-xs">
+              <div role="group" aria-label={t.sortSeasonalAria} className="flex items-center gap-2 font-mono text-xs">
                 <button
                   type="button"
                   aria-pressed={seasonalSort === 'POPULARITY'}
                   onClick={() => setSeasonalSort('POPULARITY')}
-                  className={`min-h-8 px-2 transition-colors ${
+                  className={`min-h-9 px-2 transition-colors ${
                     seasonalSort === 'POPULARITY'
                       ? 'border-b-2 border-[#E11D48] font-semibold text-white'
                       : 'text-zinc-400 hover:text-zinc-100'
                   }`}
                 >
-                  Más populares
+                  {t.mostPopular}
                 </button>
                 <button
                   type="button"
                   aria-pressed={seasonalSort === 'SCORE'}
                   onClick={() => setSeasonalSort('SCORE')}
-                  className={`min-h-8 px-2 transition-colors ${
+                  className={`min-h-9 px-2 transition-colors ${
                     seasonalSort === 'SCORE'
                       ? 'border-b-2 border-[#E11D48] font-semibold text-white'
                       : 'text-zinc-400 hover:text-zinc-100'
                   }`}
                 >
-                  Mejor nota
+                  {t.highestRated}
                 </button>
               </div>
             </div>

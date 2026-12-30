@@ -173,7 +173,7 @@ export function MalTransferModal({ open, onClose }: MalTransferModalProps) {
             <h2 id={titleId} className="font-display text-lg font-bold text-white">
               {t.malTransferTitle}
             </h2>
-            <p className="text-xs text-zinc-400">{t.malTransferSubtitle}</p>
+            <p className="text-sm text-zinc-400">{t.malTransferSubtitle}</p>
           </div>
           <button
             ref={closeButtonRef}
@@ -189,8 +189,8 @@ export function MalTransferModal({ open, onClose }: MalTransferModalProps) {
 
         <section className="mt-6 space-y-3 border-t border-zinc-800 pt-5">
           <div>
-            <h3 className="font-display text-sm font-bold text-white">{t.malExportSectionTitle}</h3>
-            <p className="mt-0.5 text-xs text-zinc-400">{t.malExportSectionDescription}</p>
+            <h3 className="font-display text-base font-bold text-white">{t.malExportSectionTitle}</h3>
+            <p className="mt-0.5 text-sm text-zinc-400">{t.malExportSectionDescription}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -218,8 +218,8 @@ export function MalTransferModal({ open, onClose }: MalTransferModalProps) {
 
         <section className="mt-6 space-y-4 border-t border-zinc-800 pt-5">
           <div>
-            <h3 className="font-display text-sm font-bold text-white">{t.malImportSectionTitle}</h3>
-            <p className="mt-0.5 text-xs text-zinc-400">{t.malImportSectionDescription}</p>
+            <h3 className="font-display text-base font-bold text-white">{t.malImportSectionTitle}</h3>
+            <p className="mt-0.5 text-sm text-zinc-400">{t.malImportSectionDescription}</p>
           </div>
 
           <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[4px] border border-dashed border-zinc-700 bg-[#09090B] px-4 py-3 transition-colors hover:border-[#E11D48]">

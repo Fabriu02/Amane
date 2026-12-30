@@ -17,14 +17,8 @@ import {
   WatchStatusBadge,
   useToast,
 } from '../components/ui';
-import { useI18n } from '../i18n/I18nContext';
+import { formatMessage, translateSeason, useI18n } from '../i18n/I18nContext';
 import { formatGenreLabel } from '../utils/animeSearch';
-
-const AIRING_LABELS: Record<AiringStatus, string> = {
-  FINISHED: 'Finalizado',
-  AIRING: 'En emisión',
-  NOT_YET_AIRED: 'Próximamente',
-};
 
 export function AnimeDetailPage() {
   const { animeId = '' } = useParams();
@@ -32,6 +26,12 @@ export function AnimeDetailPage() {
   const { formatTitle, lang, t } = useI18n();
   const { notify } = useToast();
   const queryClient = useQueryClient();
+
+  const airingLabels: Record<AiringStatus, string> = {
+    FINISHED: t.airingFinished,
+    AIRING: t.airingBadge,
+    NOT_YET_AIRED: t.upcoming,
+  };
 
   const [selectedStatus, setSelectedStatus] = useState<WatchStatus>('PLANNING');
   const [adding, setAdding] = useState(false);
@@ -60,7 +60,7 @@ export function AnimeDetailPage() {
   const trimmedReason = recReason.trim();
   const reasonInlineError =
     trimmedReason.length > 0 && trimmedReason.length < 10
-      ? `Contale un poco más: faltan ${10 - trimmedReason.length} caracteres (mínimo 10).`
+      ? formatMessage(t.recReasonMinCharsError, { remaining: 10 - trimmedReason.length })
       : null;
 
   async function handleAdd() {
@@ -70,9 +70,9 @@ export function AnimeDetailPage() {
       await api.addAnime(anime.id, selectedStatus);
       await queryClient.invalidateQueries({ queryKey: ['my-list'] });
       await queryClient.invalidateQueries({ queryKey: ['user-profile'] });
-      notify(`"${formatTitle(anime)}" se guardó en tu lista.`, 'success');
+      notify(formatMessage(t.addedToListToast, { title: formatTitle(anime) }), 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'No se pudo guardar en tu lista.', 'error');
+      notify(err instanceof Error ? err.message : t.addToListError, 'error');
     } finally {
       setAdding(false);
     }
@@ -83,20 +83,21 @@ export function AnimeDetailPage() {
     if (!anime || reasonInlineError) return;
     setRecError(null);
     setSendingRec(true);
+    const targetUsername = recFriend.trim();
     try {
-      await api.sendRecommendation(recFriend.trim(), anime.id, trimmedReason);
+      await api.sendRecommendation(targetUsername, anime.id, trimmedReason);
       setShowRecPanel(false);
       setRecFriend('');
       setRecReason('');
-      notify(`Recomendación enviada a @${recFriend.trim()}.`, 'success');
+      notify(formatMessage(t.recSentToast, { username: targetUsername }), 'success');
     } catch (err: unknown) {
-      setRecError(err instanceof Error ? err.message : 'No se pudo enviar la recomendación. Verificá el usuario.');
+      setRecError(err instanceof Error ? err.message : t.recSendError);
     } finally {
       setSendingRec(false);
     }
   }
 
-  const shownTitle = anime ? formatTitle(anime) : 'Ficha';
+  const shownTitle = anime ? formatTitle(anime) : '—';
 
   return (
     <div className="space-y-8">
@@ -106,14 +107,14 @@ export function AnimeDetailPage() {
         <DetailSkeleton />
       ) : !anime ? (
         <div className="space-y-4 py-16 text-center">
-          <p className="text-base font-semibold text-white">No encontramos esta obra en el catálogo.</p>
-          <Link to="/" className="inline-block text-xs font-medium text-[#E11D48] hover:underline">
-            Volver a Explorar
+          <p className="text-base font-semibold text-white">{t.animeNotFoundTitle}</p>
+          <Link to="/" className="inline-block text-sm font-medium text-[#E11D48] hover:underline">
+            {t.backToExplore}
           </Link>
         </div>
       ) : (
         <>
-          <div className="grid gap-8 md:grid-cols-[224px_1fr] md:gap-10">
+          <div className="grid gap-8 md:grid-cols-[240px_1fr] md:gap-10">
             <div className="aspect-[2/3] w-48 overflow-hidden rounded-[4px] bg-[#111114] ring-1 ring-white/15 md:w-full">
               <CoverImage src={anime.coverImageUrl} title={shownTitle} />
             </div>
@@ -123,11 +124,15 @@ export function AnimeDetailPage() {
                 <p className="font-mono text-xs uppercase tracking-[0.14em] text-zinc-400">
                   <span className="font-semibold text-[#E11D48]">{anime.format}</span>
                   {' · '}
-                  {AIRING_LABELS[anime.airingStatus]}
+                  {airingLabels[anime.airingStatus]}
                   {' · '}
-                  {anime.totalEpisodes ? `${anime.totalEpisodes} episodios` : 'Episodios abiertos'}
+                  {anime.totalEpisodes
+                    ? formatMessage(t.episodesCount, { count: anime.totalEpisodes })
+                    : t.openEndedEpisodes}
                   {anime.durationMinutes ? ` · ${anime.durationMinutes} min` : ''}
-                  {anime.seasonYear ? ` · ${anime.season ?? ''} ${anime.seasonYear}` : ''}
+                  {anime.seasonYear
+                    ? ` · ${anime.season ? `${translateSeason(anime.season, t)} ` : ''}${anime.seasonYear}`
+                    : ''}
                 </p>
                 <h1 className="mt-2 font-display text-3xl font-bold leading-tight text-white sm:text-4xl">
                   {shownTitle}
@@ -136,14 +141,16 @@ export function AnimeDetailPage() {
 
               <div className="grid grid-cols-2 gap-6 border-y border-zinc-800/90 py-4 sm:grid-cols-3">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-400">Nota Global</p>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-zinc-400">
+                    {t.globalScoreLabel}
+                  </p>
                   <p className="mt-1 font-mono text-2xl font-semibold text-white">
                     {anime.globalScore !== null ? anime.globalScore.toFixed(2) : '—'}
                   </p>
                 </div>
 
                 <div className="sm:border-l sm:border-zinc-800/90 sm:pl-6">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-400">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-zinc-400">
                     {t.amaneScoreLabel}
                   </p>
                   {anime.amaneMetric?.amaneScore != null ? (
@@ -151,32 +158,32 @@ export function AnimeDetailPage() {
                       <p className="font-mono text-2xl font-semibold text-white">
                         {anime.amaneMetric.amaneScore.toFixed(2)}
                       </p>
-                      <span className="font-mono text-[11px] text-zinc-400">
-                        ({anime.amaneMetric.voteCount} votos)
+                      <span className="font-mono text-xs text-zinc-400">
+                        {formatMessage(t.votesCount, { count: anime.amaneMetric.voteCount })}
                       </span>
                     </div>
                   ) : (
-                    <p className="mt-1 text-xs text-zinc-400">{t.calibrating}</p>
+                    <p className="mt-1 text-sm text-zinc-400">{t.calibrating}</p>
                   )}
                 </div>
 
                 <div className="col-span-2 border-t border-zinc-800/90 pt-3 sm:col-span-1 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-zinc-400">
-                    Índice de repetición
+                  <p className="font-mono text-[11px] uppercase tracking-[0.15em] text-zinc-400">
+                    {t.rewatchIndexLabel}
                   </p>
                   {anime.rewatchMetric.rewatchIndex !== null ? (
                     <div className="mt-1 flex items-baseline gap-2">
                       <p className="font-mono text-2xl font-semibold text-white">
                         {anime.rewatchMetric.rewatchIndex.toFixed(1)}%
                       </p>
-                      <span className="font-mono text-[10px] uppercase text-zinc-400">
+                      <span className="font-mono text-[11px] uppercase text-zinc-400">
                         {anime.rewatchMetric.confidenceLabel === 'REPRESENTATIVE_SAMPLE'
                           ? t.representative
                           : t.calibrating}
                       </span>
                     </div>
                   ) : (
-                    <p className="mt-1 text-xs text-zinc-400">Aún sin repeticiones</p>
+                    <p className="mt-1 text-sm text-zinc-400">{t.noRewatchesYet}</p>
                   )}
                 </div>
               </div>
@@ -184,14 +191,14 @@ export function AnimeDetailPage() {
               <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
                 {anime.studios.length > 0 && (
                   <span className="mr-2 font-mono text-xs text-zinc-200">
-                    Estudio: {anime.studios.join(', ')}
+                    {t.studioLabel}: {anime.studios.join(', ')}
                   </span>
                 )}
                 {anime.genres.map((g) => (
                   <Link
                     key={g}
                     to={`/?genre=${encodeURIComponent(g)}`}
-                    className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2.5 py-1 text-[11px] text-zinc-300 transition-colors hover:border-[#E11D48] hover:text-white"
+                    className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-[#E11D48] hover:text-white"
                   >
                     {formatGenreLabel(g, lang)}
                   </Link>
@@ -204,61 +211,57 @@ export function AnimeDetailPage() {
                     {existingEntry ? (
                       <div className="flex flex-wrap items-center gap-3 rounded-[4px] border border-zinc-800 bg-[#111114] px-4 py-2.5">
                         <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                        <span className="text-xs text-zinc-200">En tu lista:</span>
+                        <span className="text-sm text-zinc-200">{t.inYourList}</span>
                         <WatchStatusBadge status={existingEntry.status} />
                         <span className="font-mono text-xs text-zinc-300">
-                          {existingEntry.episodesWatched}/{anime.totalEpisodes ?? '∞'} eps
+                          {existingEntry.episodesWatched}/{anime.totalEpisodes ?? '∞'} {t.epsShort}
                         </span>
-                        <Link to="/list" className="ml-1 text-xs font-semibold text-[#E11D48] hover:underline">
-                          Editar en Mi Lista →
+                        <Link to="/list" className="ml-1 text-sm font-semibold text-[#E11D48] hover:underline">
+                          {t.editInMyList}
                         </Link>
                       </div>
                     ) : (
                       <>
-                        <div className="w-44">
+                        <div className="w-48">
                           <SelectField
-                            label="Estado en tu lista"
+                            label={t.statusInYourList}
                             value={selectedStatus}
                             onChange={(e) => setSelectedStatus(e.target.value as WatchStatus)}
                           >
-                            <option value="PLANNING">Planificado</option>
-                            <option value="WATCHING">Viendo</option>
+                            <option value="PLANNING">{t.watchStatusPlanning}</option>
+                            <option value="WATCHING">{t.watchStatusWatching}</option>
                             <option value="COMPLETED" disabled={!canComplete}>
-                              Completado {!canComplete ? '(no finalizado)' : ''}
+                              {t.watchStatusCompleted} {!canComplete ? t.notFinishedSuffix : ''}
                             </option>
-                            <option value="ON_HOLD">En pausa</option>
-                            <option value="DROPPED">Abandonado</option>
+                            <option value="ON_HOLD">{t.watchStatusOnHold}</option>
+                            <option value="DROPPED">{t.watchStatusDropped}</option>
                           </SelectField>
                         </div>
                         <Button
                           variant="primary"
                           loading={adding}
-                          loadingText="Guardando..."
+                          loadingText={t.saving}
                           leftIcon={<Plus className="h-4 w-4" />}
                           onClick={() => void handleAdd()}
                         >
-                          Guardar en mi lista
+                          {t.saveToMyList}
                         </Button>
                       </>
                     )}
 
                     <Button
                       variant="secondary"
-                      leftIcon={<Send className="h-3.5 w-3.5" />}
+                      leftIcon={<Send className="h-4 w-4" />}
                       onClick={() => {
                         setShowRecPanel((v) => !v);
                         setRecError(null);
                       }}
                     >
-                      Recomendar a un amigo
+                      {t.recommendToFriend}
                     </Button>
                   </div>
 
-                  {!existingEntry && !canComplete && (
-                    <p className="text-[11px] text-zinc-400">
-                      Nota: &ldquo;Completado&rdquo; se habilitará cuando la obra finalice su emisión.
-                    </p>
-                  )}
+                  {!existingEntry && !canComplete && <p className="text-xs text-zinc-400">{t.notFinishedNote}</p>}
                 </div>
               )}
 
@@ -268,53 +271,51 @@ export function AnimeDetailPage() {
                   className="space-y-4 rounded-[6px] border border-zinc-800 bg-[#111114] p-5"
                 >
                   <div>
-                    <h2 className="font-display text-sm font-bold text-white">Enviar recomendación directa</h2>
-                    <p className="mt-0.5 text-xs text-zinc-400">
-                      Solo podés enviar recomendaciones a personas que ya estén en tu lista de amigos.
-                    </p>
+                    <h2 className="font-display text-base font-bold text-white">{t.sendDirectRecTitle}</h2>
+                    <p className="mt-0.5 text-sm text-zinc-400">{t.sendDirectRecSubtitle}</p>
                   </div>
 
                   <TextInput
-                    label="Usuario de tu amigo"
+                    label={t.friendUsernameLabel}
                     required
                     autoComplete="off"
                     value={recFriend}
                     onChange={(e) => setRecFriend(e.target.value)}
-                    placeholder="Ej.: Ren01"
+                    placeholder={t.friendUsernamePlaceholder}
                   />
 
                   <TextArea
-                    label="¿Por qué se la recomendás?"
+                    label={t.recReasonLabel}
                     required
                     minLength={10}
                     maxLength={280}
                     rows={3}
                     value={recReason}
                     onChange={(e) => setRecReason(e.target.value)}
-                    placeholder="Contale qué tiene de especial sin arruinarle la trama..."
-                    hint="Entre 10 y 280 caracteres."
+                    placeholder={t.recReasonPlaceholder}
+                    hint={t.recReasonHint}
                     error={reasonInlineError}
                   />
 
                   {recError && (
-                    <p role="alert" className="border-l-2 border-rose-500 pl-3 text-xs text-rose-300">
+                    <p role="alert" className="border-l-2 border-rose-500 pl-3 text-sm text-rose-300">
                       {recError}
                     </p>
                   )}
 
                   <div className="flex items-center justify-end gap-2 pt-1">
                     <Button variant="secondary" onClick={() => setShowRecPanel(false)} disabled={sendingRec}>
-                      Cancelar
+                      {t.cancel}
                     </Button>
                     <Button
                       type="submit"
                       variant="primary"
                       loading={sendingRec}
-                      loadingText="Enviando..."
+                      loadingText={t.sending}
                       disabled={!recFriend.trim() || trimmedReason.length < 10}
-                      disabledReason="Completá el usuario y un motivo de al menos 10 caracteres"
+                      disabledReason={t.sendRecDisabledReason}
                     >
-                      Enviar recomendación
+                      {t.sendRecommendation}
                     </Button>
                   </div>
                 </form>
@@ -326,8 +327,8 @@ export function AnimeDetailPage() {
             <section className="space-y-6 pt-4">
               <div className="flex items-baseline gap-3 border-b border-zinc-800/90 pb-3">
                 <span className="font-mono text-xs text-[#E11D48]">REL</span>
-                <h2 className="font-display text-base font-bold uppercase tracking-wider text-white">
-                  Secuelas y obras relacionadas
+                <h2 className="font-display text-lg font-bold uppercase tracking-wider text-white">
+                  {t.sequelsAndRelated}
                 </h2>
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6">

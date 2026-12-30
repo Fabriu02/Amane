@@ -5,7 +5,7 @@ import { api } from '../api/client';
 import type { DiscordLinkTokenResponse, Visibility } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { MalTransferModal } from '../components/MalTransferModal';
-import { useI18n } from '../i18n/I18nContext';
+import { formatMessage, useI18n } from '../i18n/I18nContext';
 import {
   Breadcrumb,
   Button,
@@ -18,46 +18,46 @@ import {
   type RadioOption,
 } from '../components/ui';
 
-const LIST_VISIBILITY_OPTIONS: Array<RadioOption<Visibility>> = [
-  {
-    value: 'PUBLIC',
-    label: 'Pública',
-    description: 'Cualquier persona con sesión iniciada puede ver tu lista.',
-  },
-  {
-    value: 'FRIENDS_ONLY',
-    label: 'Solo amigos',
-    description: 'Visible únicamente para tus amistades aceptadas.',
-  },
-  {
-    value: 'PRIVATE',
-    label: 'Privada',
-    description: 'Solo vos podés consultar las obras de tu lista.',
-  },
-];
-
-const NOTES_VISIBILITY_OPTIONS: Array<RadioOption<Visibility>> = [
-  {
-    value: 'PRIVATE',
-    label: 'Privadas',
-    description: 'Tus comentarios personales quedan ocultos para todos.',
-  },
-  {
-    value: 'FRIENDS_ONLY',
-    label: 'Solo amigos',
-    description: 'Tus amigos pueden leer las notas de tu lista.',
-  },
-  {
-    value: 'PUBLIC',
-    label: 'Públicas',
-    description: 'Visibles junto a tu lista cuando tu perfil es público.',
-  },
-];
-
 export function SettingsPage() {
   const { user, refreshUser } = useAuth();
   const { notify } = useToast();
   const { lang, t } = useI18n();
+
+  const listVisibilityOptions: Array<RadioOption<Visibility>> = [
+    {
+      value: 'PUBLIC',
+      label: t.visOptionPublic,
+      description: t.visOptionPublicDesc,
+    },
+    {
+      value: 'FRIENDS_ONLY',
+      label: t.visOptionFriends,
+      description: t.visOptionFriendsDesc,
+    },
+    {
+      value: 'PRIVATE',
+      label: t.visOptionPrivate,
+      description: t.visOptionPrivateDesc,
+    },
+  ];
+
+  const notesVisibilityOptions: Array<RadioOption<Visibility>> = [
+    {
+      value: 'PRIVATE',
+      label: t.notesVisPrivate,
+      description: t.notesVisPrivateDesc,
+    },
+    {
+      value: 'FRIENDS_ONLY',
+      label: t.notesVisFriends,
+      description: t.notesVisFriendsDesc,
+    },
+    {
+      value: 'PUBLIC',
+      label: t.notesVisPublic,
+      description: t.notesVisPublicDesc,
+    },
+  ];
 
   const [bio, setBio] = useState(user?.bio ?? '');
   const [listVisibility, setListVisibility] = useState<Visibility>(user?.listVisibility ?? 'PUBLIC');
@@ -108,18 +108,15 @@ export function SettingsPage() {
     try {
       await api.updateMe({ bio, listVisibility, notesVisibility });
       await refreshUser();
-      notify('Perfil y opciones de privacidad guardados.', 'success');
+      notify(t.profileSavedToast, 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'No se pudo guardar tu perfil.', 'error');
+      notify(err instanceof Error ? err.message : t.profileSaveError, 'error');
     } finally {
       setSavingProfile(false);
     }
   }
 
-  async function handleTogglePref(
-    key: 'recs' | 'friends' | 'sequels',
-    nextValue: boolean,
-  ) {
+  async function handleTogglePref(key: 'recs' | 'friends' | 'sequels', nextValue: boolean) {
     const nextPayload = {
       emailRecommendations: key === 'recs' ? nextValue : emailRecs,
       emailFriendRequests: key === 'friends' ? nextValue : emailFriends,
@@ -134,12 +131,12 @@ export function SettingsPage() {
     try {
       await api.updateNotificationPreferences(nextPayload);
       await refetchPrefs();
-      notify(nextValue ? 'Aviso por correo activado.' : 'Aviso por correo desactivado.', 'success');
+      notify(nextValue ? t.emailAlertEnabledToast : t.emailAlertDisabledToast, 'success');
     } catch (err: unknown) {
       if (key === 'recs') setEmailRecs(!nextValue);
       if (key === 'friends') setEmailFriends(!nextValue);
       if (key === 'sequels') setEmailSequels(!nextValue);
-      notify(err instanceof Error ? err.message : 'No pudimos actualizar esa preferencia.', 'error');
+      notify(err instanceof Error ? err.message : t.emailAlertUpdateError, 'error');
     } finally {
       setSavingPrefKey(null);
     }
@@ -156,9 +153,9 @@ export function SettingsPage() {
       a.download = `amane-datos-${user?.username ?? 'usuario'}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      notify('Descarga iniciada en formato JSON.', 'success');
+      notify(t.jsonDownloadStartedToast, 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'No pudimos generar el archivo.', 'error');
+      notify(err instanceof Error ? err.message : t.jsonDownloadError, 'error');
     } finally {
       setExporting(false);
     }
@@ -171,7 +168,7 @@ export function SettingsPage() {
       setShowDeleteModal(false);
       await refreshUser();
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'No se pudo programar la eliminación.', 'error');
+      notify(err instanceof Error ? err.message : t.deleteScheduleError, 'error');
     } finally {
       setDeleting(false);
     }
@@ -234,80 +231,76 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Breadcrumb items={[{ label: 'Perfil', to: '/profile' }, { label: 'Ajustes y privacidad' }]} />
+      <Breadcrumb items={[{ label: t.profile, to: '/profile' }, { label: t.settingsAndPrivacy }]} />
 
       <div className="divide-y divide-zinc-800/90">
         <header className="pb-6">
           <p className="font-mono text-xs text-zinc-400">
             @{user?.username} · {user?.email}
           </p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-white">Ajustes y privacidad</h1>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">{t.settingsAndPrivacy}</h1>
         </header>
 
         <form onSubmit={saveProfile} className="space-y-6 py-8">
           <div>
-            <h2 className="font-display text-base font-bold text-white">Perfil y visibilidad</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Decidí quién puede consultar tu lista de seguimiento y tus notas personales.
-            </p>
+            <h2 className="font-display text-lg font-bold text-white">{t.profileAndVisibilityTitle}</h2>
+            <p className="mt-0.5 text-sm text-zinc-400">{t.profileAndVisibilitySubtitle}</p>
           </div>
 
           <TextArea
-            label="Biografía"
+            label={t.bioLabel}
             value={bio}
             onChange={(e) => setBio(e.target.value)}
             maxLength={250}
             rows={2}
-            placeholder="Contá brevemente qué géneros o directores te gustan..."
+            placeholder={t.bioPlaceholder}
           />
 
           <RadioGroup
-            label="¿Quién puede ver tu lista de anime?"
+            label={t.listVisibilityQuestion}
             value={listVisibility}
-            options={LIST_VISIBILITY_OPTIONS}
+            options={listVisibilityOptions}
             onChange={setListVisibility}
           />
 
           <RadioGroup
-            label="¿Quién puede leer tus notas personales?"
+            label={t.notesVisibilityQuestion}
             value={notesVisibility}
-            options={NOTES_VISIBILITY_OPTIONS}
+            options={notesVisibilityOptions}
             onChange={setNotesVisibility}
           />
 
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" loading={savingProfile} loadingText="Guardando...">
-              Guardar cambios de perfil
+            <Button type="submit" variant="primary" loading={savingProfile} loadingText={t.saving}>
+              {t.saveProfileChanges}
             </Button>
           </div>
         </form>
 
         <section className="space-y-3 py-8">
           <div>
-            <h2 className="font-display text-base font-bold text-white">Avisos por correo electrónico</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Cada interruptor se guarda al instante. Solo enviamos correos de los avisos que actives.
-            </p>
+            <h2 className="font-display text-lg font-bold text-white">{t.emailAlertsTitle}</h2>
+            <p className="mt-0.5 text-sm text-zinc-400">{t.emailAlertsSubtitle}</p>
           </div>
 
           <div className="divide-y divide-zinc-800/70 rounded-[6px] border border-zinc-800 bg-[#111114] px-4">
             <ToggleSwitch
-              label="Recomendaciones recibidas"
-              description="Recibí un aviso cuando un amigo te sugiera una serie o película."
+              label={t.emailRecsLabel}
+              description={t.emailRecsDesc}
               checked={emailRecs}
               loading={savingPrefKey === 'recs'}
               onChange={(next) => void handleTogglePref('recs', next)}
             />
             <ToggleSwitch
-              label="Solicitudes de amistad"
-              description="Enterate cuando alguien quiera sumarte a su círculo."
+              label={t.emailFriendsLabel}
+              description={t.emailFriendsDesc}
               checked={emailFriends}
               loading={savingPrefKey === 'friends'}
               onChange={(next) => void handleTogglePref('friends', next)}
             />
             <ToggleSwitch
-              label="Nuevas temporadas y secuelas"
-              description="Avisos cuando se anuncie una continuación de obras que ya viste."
+              label={t.emailSequelsLabel}
+              description={t.emailSequelsDesc}
               checked={emailSequels}
               loading={savingPrefKey === 'sequels'}
               onChange={(next) => void handleTogglePref('sequels', next)}
@@ -318,13 +311,13 @@ export function SettingsPage() {
         <section className="space-y-4 py-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-base font-bold text-white">{t.discordTitle}</h2>
-              <p className="mt-0.5 text-xs text-zinc-400">{t.discordSubtitle}</p>
+              <h2 className="font-display text-lg font-bold text-white">{t.discordTitle}</h2>
+              <p className="mt-0.5 text-sm text-zinc-400">{t.discordSubtitle}</p>
             </div>
             {discordStatus && (
               <span
                 className={[
-                  'inline-flex items-center rounded-[3px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider',
+                  'inline-flex items-center rounded-[3px] border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider',
                   discordStatus.linked
                     ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
                     : 'border-zinc-700 bg-zinc-900 text-zinc-300',
@@ -336,29 +329,29 @@ export function SettingsPage() {
           </div>
 
           {loadingDiscordStatus ? (
-            <p className="font-mono text-[11px] text-zinc-400">{t.loading}</p>
+            <p className="font-mono text-xs text-zinc-400">{t.loading}</p>
           ) : discordStatus?.linked ? (
             <div className="space-y-4 rounded-[6px] border border-zinc-800 bg-[#111114] p-4">
               <dl className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <dt className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                     {t.discordIdLabel}
                   </dt>
-                  <dd className="mt-1 font-mono text-xs text-white">{discordStatus.discordUserId ?? '—'}</dd>
+                  <dd className="mt-1 font-mono text-sm text-white">{discordStatus.discordUserId ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                  <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                     {t.discordLinkedAtLabel}
                   </dt>
-                  <dd className="mt-1 text-xs text-zinc-200">{formatDateTime(discordStatus.linkedAt)}</dd>
+                  <dd className="mt-1 text-sm text-zinc-200">{formatDateTime(discordStatus.linkedAt)}</dd>
                 </div>
               </dl>
-              <p className="text-[11px] text-zinc-400">{t.discordIdentityGuardNote}</p>
+              <p className="text-xs text-zinc-400">{t.discordIdentityGuardNote}</p>
               <div className="flex justify-end">
                 <Button
                   variant="secondary"
                   tone="danger"
-                  leftIcon={<Unlink className="h-3.5 w-3.5" />}
+                  leftIcon={<Unlink className="h-4 w-4" />}
                   onClick={() => setShowUnlinkModal(true)}
                 >
                   {t.discordUnlinkButton}
@@ -367,7 +360,7 @@ export function SettingsPage() {
             </div>
           ) : (
             <div className="space-y-4 rounded-[6px] border border-zinc-800 bg-[#111114] p-4">
-              <p className="text-xs text-zinc-300">{t.discordNotLinkedDescription}</p>
+              <p className="text-sm text-zinc-300">{t.discordNotLinkedDescription}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="primary"
@@ -383,7 +376,7 @@ export function SettingsPage() {
                 <div className="space-y-3 rounded-[6px] border border-[#E11D48]/50 bg-[#111114] p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                         {t.discordCodeTitle}
                       </p>
                       <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.18em] text-white">
@@ -391,15 +384,15 @@ export function SettingsPage() {
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] text-zinc-400">{t.discordCodeExpiry}</p>
-                      <p className="mt-1 font-mono text-[10px] text-zinc-500">
+                      <p className="text-xs text-zinc-400">{t.discordCodeExpiry}</p>
+                      <p className="mt-1 font-mono text-[11px] text-zinc-500">
                         {t.discordCodeExpiresAt} {formatDateTime(linkToken.expiresAt)}
                       </p>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                       {t.discordCommandLabel}
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -424,15 +417,13 @@ export function SettingsPage() {
 
         <section className="flex flex-col justify-between gap-4 py-8 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-display text-base font-bold text-white">Descargar copia de tus datos</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Exportá tu perfil, calificaciones, progreso y notas en un archivo JSON portable.
-            </p>
+            <h2 className="font-display text-lg font-bold text-white">{t.downloadDataTitle}</h2>
+            <p className="mt-0.5 text-sm text-zinc-400">{t.downloadDataSubtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
-              leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" />}
+              leftIcon={<ArrowRightLeft className="h-4 w-4" />}
               onClick={() => setTransferOpen(true)}
             >
               {t.malTransferSettingsAction}
@@ -440,27 +431,24 @@ export function SettingsPage() {
             <Button
               variant="secondary"
               loading={exporting}
-              loadingText="Generando..."
-              leftIcon={<Download className="h-3.5 w-3.5" />}
+              loadingText={t.generating}
+              leftIcon={<Download className="h-4 w-4" />}
               onClick={() => void handleExportJson()}
             >
-              Descargar JSON
+              {t.downloadJson}
             </Button>
           </div>
         </section>
 
         <section className="space-y-4 py-8">
           <div>
-            <h2 className="font-display text-base font-bold text-red-300">Eliminar cuenta</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Tu cuenta entrará en un período de gracia de 30 días durante el cual podrás recuperarla iniciando sesión.
-              Pasado ese plazo, tus datos personales se borrarán de forma irreversible.
-            </p>
+            <h2 className="font-display text-lg font-bold text-red-300">{t.deleteAccountTitle}</h2>
+            <p className="mt-0.5 text-sm text-zinc-400">{t.deleteAccountSubtitle}</p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <TextInput
-              label={`Escribí "${user?.username ?? ''}" para habilitar la baja`}
+              label={formatMessage(t.deleteConfirmInputLabel, { username: user?.username ?? '' })}
               autoComplete="off"
               value={confirmUsername}
               onChange={(e) => setConfirmUsername(e.target.value)}
@@ -470,10 +458,10 @@ export function SettingsPage() {
               variant="secondary"
               tone="danger"
               disabled={!usernameMatches}
-              disabledReason="Escribí tu nombre de usuario exacto en el campo anterior para continuar"
+              disabledReason={t.scheduleDeletionDisabledReason}
               onClick={() => setShowDeleteModal(true)}
             >
-              Programar baja
+              {t.scheduleDeletionButton}
             </Button>
           </div>
         </section>
@@ -481,9 +469,9 @@ export function SettingsPage() {
 
       <ConfirmModal
         open={showDeleteModal}
-        title="¿Programar la eliminación de tu cuenta?"
-        description={`Se cerrará tu sesión activa y @${user?.username ?? ''} quedará oculto de inmediato. Si cambiás de opinión, tenés 30 días para iniciar sesión y cancelar la baja sin perder tu lista.`}
-        confirmLabel="Sí, programar eliminación"
+        title={t.deleteModalTitle}
+        description={formatMessage(t.deleteModalDesc, { username: user?.username ?? '' })}
+        confirmLabel={t.deleteModalConfirm}
         loading={deleting}
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={() => void confirmDeleteAccount()}

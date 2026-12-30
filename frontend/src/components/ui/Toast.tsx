@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { useI18n } from '../../i18n/I18nContext';
 
 export type ToastTone = 'success' | 'error' | 'info';
 
@@ -22,6 +23,7 @@ let nextToastId = 1;
  * Confirmación breve de 3 a 5 segundos que valida la acción del usuario sin interrumpir su flujo.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: number) => {
@@ -70,7 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <p className="flex-1 leading-snug">{item.message}</p>
             <button
               type="button"
-              aria-label="Cerrar aviso"
+              aria-label={t.closeNotice}
               onClick={() => dismiss(item.id)}
               className="rounded p-0.5 text-zinc-400 transition-colors hover:text-white"
             >

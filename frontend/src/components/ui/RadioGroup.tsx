@@ -35,8 +35,8 @@ export function RadioGroup<T extends string>({
 
   return (
     <fieldset className="space-y-2">
-      <legend className="text-xs font-medium text-zinc-200">{label}</legend>
-      {hint && <p className="text-[11px] text-zinc-400">{hint}</p>}
+      <legend className="text-sm font-medium text-zinc-200">{label}</legend>
+      {hint && <p className="text-xs text-zinc-400">{hint}</p>}
 
       <div className={`grid gap-2 ${colClass}`}>
         {options.map((opt) => {
@@ -46,7 +46,7 @@ export function RadioGroup<T extends string>({
               key={opt.value}
               title={opt.disabled ? opt.disabledReason : undefined}
               className={[
-                'flex min-h-11 items-start gap-2.5 rounded-[4px] border p-3 transition-colors',
+                'flex min-h-11 items-start gap-2.5 rounded-[4px] border p-3.5 transition-colors',
                 opt.disabled
                   ? 'cursor-not-allowed border-zinc-800/70 bg-[#111114]/50 opacity-45'
                   : 'cursor-pointer',
@@ -65,9 +65,9 @@ export function RadioGroup<T extends string>({
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[#E11D48]"
               />
               <span className="min-w-0">
-                <span className="block text-xs font-semibold leading-tight">{opt.label}</span>
+                <span className="block text-sm font-semibold leading-tight">{opt.label}</span>
                 {opt.description && (
-                  <span className="mt-1 block text-[11px] leading-snug text-zinc-400">{opt.description}</span>
+                  <span className="mt-1 block text-xs leading-snug text-zinc-400">{opt.description}</span>
                 )}
               </span>
             </label>

@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Button, useToast } from '../components/ui';
+import { useI18n } from '../i18n/I18nContext';
 
 export function PendingDeletionPage() {
   const { user, refreshUser, logout } = useAuth();
+  const { lang, t } = useI18n();
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -14,9 +16,9 @@ export function PendingDeletionPage() {
     try {
       await api.reactivateAccount();
       await refreshUser();
-      notify('Tu cuenta fue reactivada. Tu lista sigue intacta.', 'success');
+      notify(t.accountReactivatedToast, 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'No pudimos reactivar tu cuenta.', 'error');
+      notify(err instanceof Error ? err.message : t.accountReactivateError, 'error');
     } finally {
       setBusy(false);
     }
@@ -29,31 +31,34 @@ export function PendingDeletionPage() {
           <AlertTriangle className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-amber-300">Período de gracia · 30 días</p>
-          <h1 className="mt-1 font-display text-xl font-bold text-white">Cuenta con baja programada</h1>
+          <p className="font-mono text-xs uppercase tracking-[0.16em] text-amber-300">{t.gracePeriodEyebrow}</p>
+          <h1 className="mt-1 font-display text-xl font-bold text-white">{t.pendingDeletionTitle}</h1>
         </div>
       </div>
 
-      <p className="text-xs leading-relaxed text-zinc-300">
-        La cuenta <span className="font-mono font-semibold text-white">@{user?.username}</span> se eliminará
-        definitivamente el{' '}
+      <p className="text-sm leading-relaxed text-zinc-300">
+        {t.pendingDeletionPrefix}{' '}
+        <span className="font-mono font-semibold text-white">@{user?.username}</span>{' '}
+        {t.pendingDeletionMiddle}{' '}
         <span className="font-mono font-semibold text-amber-200">
-          {user?.scheduledDeletionAt ? new Date(user.scheduledDeletionAt).toLocaleString() : '—'}
+          {user?.scheduledDeletionAt
+            ? new Date(user.scheduledDeletionAt).toLocaleString(lang === 'en' ? 'en-US' : 'es-AR')
+            : '—'}
         </span>
-        . Podés cancelar la baja ahora mismo y recuperar tu historial completo.
+        . {t.pendingDeletionSuffix}
       </p>
 
       <div className="flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
         <Button variant="tertiary" onClick={() => void logout()} disabled={busy}>
-          Cerrar sesión
+          {t.signOut}
         </Button>
         <Button
           variant="primary"
           loading={busy}
-          loadingText="Reactivando..."
+          loadingText={t.reactivating}
           onClick={() => void handleReactivate()}
         >
-          Recuperar mi cuenta
+          {t.recoverAccount}
         </Button>
       </div>
     </div>

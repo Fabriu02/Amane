@@ -20,9 +20,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'min-h-8 px-3 py-1 text-xs gap-1.5',
-  md: 'min-h-10 px-4 py-2 text-xs gap-2',
-  lg: 'min-h-11 px-6 py-2.5 text-sm gap-2',
+  sm: 'min-h-9 px-3.5 py-1.5 text-xs gap-1.5',
+  md: 'min-h-10 px-4 py-2 text-sm gap-2',
+  lg: 'min-h-12 px-6 py-3 text-base gap-2.5',
 };
 
 export function Button({
@@ -88,11 +88,11 @@ export function Button({
       {...rest}
     >
       {loading ? (
-        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
       ) : state === 'success' ? (
-        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+        <Check className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
       ) : state === 'error' ? (
-        <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+        <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
       ) : (
         leftIcon && <span className="shrink-0">{leftIcon}</span>
       )}

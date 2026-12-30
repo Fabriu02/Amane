@@ -17,13 +17,13 @@ export function DiscoveryPage() {
     <div className="space-y-8">
       <header className="space-y-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">{t.discoverNav}</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-white">{t.discoveryTitle}</h1>
-          <p className="mt-1 text-xs text-zinc-400">{t.discoverySubtitle}</p>
+          <p className="font-mono text-xs uppercase tracking-[0.16em] text-zinc-400">{t.discoverNav}</p>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">{t.discoveryTitle}</h1>
+          <p className="mt-1 text-sm text-zinc-400">{t.discoverySubtitle}</p>
         </div>
 
         <SectionRouteTabs
-          label="Secciones de Descubrir"
+          label={t.discoverSectionsAria}
           items={[
             { to: '/discovery', label: t.discovery, active: true },
             { to: '/news', label: t.news, active: false },
@@ -34,12 +34,11 @@ export function DiscoveryPage() {
       {data?.coldStart && (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-[4px] border border-zinc-800 bg-[#111114] px-4 py-3 text-xs text-zinc-200"
+          className="flex items-start gap-3 rounded-[4px] border border-zinc-800 bg-[#111114] px-4 py-3 text-sm text-zinc-200"
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#E11D48]" aria-hidden="true" />
           <p>
-            <strong className="font-semibold text-white">Estamos afinando tu perfil:</strong> calificá al menos 3 obras
-            con nota 7 o superior en tu lista para recibir sugerencias personalizadas por géneros y estudios.
+            <strong className="font-semibold text-white">{t.coldStartStrong}</strong> {t.coldStartText}
           </p>
         </div>
       )}
@@ -53,7 +52,7 @@ export function DiscoveryPage() {
               key={item.anime.id}
               anime={item.anime}
               footer={
-                <p className="border-l-2 border-[#E11D48] pl-2.5 text-[11px] leading-relaxed text-zinc-300">
+                <p className="border-l-2 border-[#E11D48] pl-2.5 text-xs leading-relaxed text-zinc-300">
                   {item.explanation}
                 </p>
               }

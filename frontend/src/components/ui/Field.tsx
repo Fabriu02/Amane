@@ -33,11 +33,11 @@ export function TextInput({
   return (
     <div className="space-y-1.5">
       <div className={hideLabel ? 'sr-only' : 'flex items-baseline justify-between gap-2'}>
-        <label htmlFor={fieldId} className="block text-xs font-medium text-zinc-200">
+        <label htmlFor={fieldId} className="block text-sm font-medium text-zinc-200">
           {label}
           {rest.required && <span className="ml-1 text-[#E11D48]" aria-hidden="true">*</span>}
         </label>
-        {rightMeta && <span className="font-mono text-[11px] text-zinc-400">{rightMeta}</span>}
+        {rightMeta && <span className="font-mono text-xs text-zinc-400">{rightMeta}</span>}
       </div>
 
       <div className="relative">
@@ -51,7 +51,7 @@ export function TextInput({
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error || hint ? msgId : undefined}
           className={[
-            'min-h-10 w-full rounded-[4px] border bg-[#111114] py-2 text-xs text-white placeholder-zinc-500 transition-colors',
+            'min-h-11 w-full rounded-[4px] border bg-[#111114] py-2 text-sm text-white placeholder-zinc-500 transition-colors',
             leftIcon ? 'pl-9' : 'pl-3',
             rightSlot ? 'pr-9' : 'pr-3',
             error
@@ -71,7 +71,7 @@ export function TextInput({
           <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={msgId} className="text-[11px] text-zinc-400">
+        <p id={msgId} className="text-xs text-zinc-400">
           {hint}
         </p>
       ) : null}
@@ -101,11 +101,11 @@ export function TextArea({
   return (
     <div className="space-y-1.5">
       <div className={hideLabel ? 'sr-only' : 'flex items-baseline justify-between gap-2'}>
-        <label htmlFor={fieldId} className="block text-xs font-medium text-zinc-200">
+        <label htmlFor={fieldId} className="block text-sm font-medium text-zinc-200">
           {label}
           {rest.required && <span className="ml-1 text-[#E11D48]" aria-hidden="true">*</span>}
         </label>
-        <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
+        <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
           {rightMeta}
           {maxLength !== undefined && currentLength !== undefined && (
             <span>
@@ -122,7 +122,7 @@ export function TextArea({
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={error || hint ? msgId : undefined}
         className={[
-          'w-full rounded-[4px] border bg-[#111114] p-3 text-xs text-white placeholder-zinc-500 transition-colors',
+          'w-full rounded-[4px] border bg-[#111114] p-3 text-sm text-white placeholder-zinc-500 transition-colors',
           error
             ? 'border-rose-500 focus:border-rose-400'
             : 'border-zinc-800 hover:border-zinc-700 focus:border-[#E11D48]',
@@ -138,7 +138,7 @@ export function TextArea({
           <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={msgId} className="text-[11px] text-zinc-400">
+        <p id={msgId} className="text-xs text-zinc-400">
           {hint}
         </p>
       ) : null}
@@ -172,7 +172,7 @@ export function SelectField({
 
   return (
     <div className={hideLabel ? '' : 'space-y-1.5'}>
-      <label htmlFor={fieldId} className={hideLabel ? 'sr-only' : 'block text-xs font-medium text-zinc-200'}>
+      <label htmlFor={fieldId} className={hideLabel ? 'sr-only' : 'block text-sm font-medium text-zinc-200'}>
         {label}
       </label>
       <select
@@ -180,8 +180,8 @@ export function SelectField({
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={error || hint ? msgId : undefined}
         className={[
-          'rounded-[4px] border bg-[#111114] text-xs text-zinc-100 transition-colors',
-          compact ? 'min-h-8 px-2.5 py-1 font-mono text-[11px]' : 'min-h-10 w-full px-3 py-2',
+          'rounded-[4px] border bg-[#111114] text-zinc-100 transition-colors',
+          compact ? 'min-h-9 px-3 py-1.5 font-mono text-xs' : 'min-h-11 w-full px-3 py-2 text-sm',
           error
             ? 'border-rose-500 focus:border-rose-400'
             : 'border-zinc-800 hover:border-zinc-700 focus:border-[#E11D48]',
@@ -198,7 +198,7 @@ export function SelectField({
           <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={msgId} className="mt-1 text-[11px] text-zinc-400">
+        <p id={msgId} className="mt-1 text-xs text-zinc-400">
           {hint}
         </p>
       ) : null}

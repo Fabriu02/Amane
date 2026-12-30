@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
+import { useI18n } from '../../i18n/I18nContext';
 import { Button } from './Button';
 
 export interface ConfirmModalProps {
@@ -24,12 +25,13 @@ export function ConfirmModal({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Cancelar',
+  cancelLabel,
   tone = 'danger',
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descId = useId();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
@@ -75,7 +77,7 @@ export function ConfirmModal({
             <h2 id={titleId} className="font-display text-lg font-bold text-white">
               {title}
             </h2>
-            <p id={descId} className="text-xs leading-relaxed text-zinc-300">
+            <p id={descId} className="text-sm leading-relaxed text-zinc-300">
               {description}
             </p>
           </div>
@@ -87,15 +89,15 @@ export function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="min-h-10 rounded-[4px] border border-zinc-700 bg-transparent px-4 py-2 text-xs font-medium text-zinc-200 transition-all hover:border-zinc-500 hover:bg-zinc-900 hover:text-white active:scale-[0.98] disabled:opacity-50"
+            className="min-h-10 rounded-[4px] border border-zinc-700 bg-transparent px-4 py-2 text-sm font-medium text-zinc-200 transition-all hover:border-zinc-500 hover:bg-zinc-900 hover:text-white active:scale-[0.98] disabled:opacity-50"
           >
-            {cancelLabel}
+            {cancelLabel ?? t.cancel}
           </button>
           <Button
             variant="primary"
             tone={tone}
             loading={loading}
-            loadingText="Procesando..."
+            loadingText={t.processing}
             onClick={onConfirm}
           >
             {confirmLabel}
