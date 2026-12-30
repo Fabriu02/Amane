@@ -152,7 +152,7 @@ class TrackerServiceTest {
         when(userRepositoryPort.findByUsernameIgnoreCase("Sakura01")).thenReturn(Optional.of(owner));
         when(socialRelationLookupPort.isBlockedInEitherDirection(viewerId, userId)).thenReturn(false);
         when(socialRelationLookupPort.areAcceptedFriends(viewerId, userId)).thenReturn(false);
-        when(entryRepositoryPort.findByUserId(userId, null, 0, 20))
+        when(entryRepositoryPort.findByUserId(userId, null, null, null, 0, 20))
                 .thenReturn(new EntryPage(List.of(entry), 1, 1));
 
         AnimeEntryPageResult otherList = service.getUserList(viewerId, "Sakura01", null, 0, 20);
@@ -164,6 +164,42 @@ class TrackerServiceTest {
 
         service.deleteEntry(userId, animeId);
         verify(entryRepositoryPort).deleteByUserIdAndAnimeId(userId, animeId);
+    }
+
+    @Test
+    void getMyListAndUserListPropagateNormalizedGenreAndQueryFilters() {
+        UUID ownerId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        UUID animeId = UUID.randomUUID();
+        Anime anime = sampleAnime(animeId, 28);
+        AnimeEntry entry = AnimeEntry.create(
+                UUID.randomUUID(), ownerId, anime, WatchStatus.WATCHING, null, "Note", NOW
+        );
+
+        when(animeRepositoryPort.findById(animeId)).thenReturn(Optional.of(anime));
+        when(entryRepositoryPort.findByUserId(ownerId, WatchStatus.WATCHING, "Fantasy", "Frieren", 0, 20))
+                .thenReturn(new EntryPage(List.of(entry), 1, 1));
+
+        AnimeEntryPageResult myFiltered = service.getMyList(
+                ownerId, WatchStatus.WATCHING, " Fantasy ", " Frieren ", 0, 20
+        );
+        assertThat(myFiltered.content()).hasSize(1);
+        assertThat(myFiltered.content().getFirst().includeNotes()).isTrue();
+
+        User owner = User.createPendingOnboarding(ownerId, "ren@example.com", NOW);
+        owner.completeOnboarding("Ren02");
+        owner.updateProfile(false, null, Visibility.PUBLIC, Visibility.PUBLIC);
+        when(userRepositoryPort.findByUsernameIgnoreCase("Ren02")).thenReturn(Optional.of(owner));
+        when(socialRelationLookupPort.isBlockedInEitherDirection(viewerId, ownerId)).thenReturn(false);
+        when(socialRelationLookupPort.areAcceptedFriends(viewerId, ownerId)).thenReturn(false);
+        when(entryRepositoryPort.findByUserId(ownerId, null, "Sci-Fi", null, 0, 20))
+                .thenReturn(new EntryPage(List.of(entry), 1, 1));
+
+        AnimeEntryPageResult otherFiltered = service.getUserList(
+                viewerId, "Ren02", null, "Sci-Fi", "   ", 0, 20
+        );
+        assertThat(otherFiltered.content()).hasSize(1);
+        assertThat(otherFiltered.content().getFirst().includeNotes()).isTrue();
     }
 
     @Test

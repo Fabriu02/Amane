@@ -130,6 +130,48 @@ class AnimePersistenceAdapterTest {
     }
 
     @Test
+    void suggestLocalAndFindAllGenreNamesFilterNativeRowsAndHydrateGenresInSummaries() {
+        UUID animeId = UUID.randomUUID();
+        AnimeJpaEntity entity = new AnimeJpaEntity(
+                animeId, "Steins;Gate", AnimeFormat.TV, 24, 24, AiringStatus.FINISHED,
+                AnimeSeason.SPRING, (short) 2011, null, null, new BigDecimal("8.90"),
+                CatalogStatus.LINKED, NOW
+        );
+        when(animeJpaRepository.findById(animeId)).thenReturn(Optional.of(entity));
+        when(externalIdJpaRepository.findByAnimeId(animeId)).thenReturn(List.of());
+        when(metricsJpaRepository.findById(animeId)).thenReturn(Optional.empty());
+
+        when(entityManager.createNativeQuery(anyString())).thenAnswer(inv -> {
+            String sql = inv.getArgument(0);
+            Query q = mock(Query.class);
+            when(q.setParameter(anyString(), any())).thenReturn(q);
+            if (sql.startsWith("SELECT COUNT(*)")) {
+                when(q.getSingleResult()).thenReturn(1L);
+            } else if (sql.contains("JOIN anime_genres")) {
+                when(q.getResultList()).thenReturn(List.of("Action", "Fantasy"));
+            } else if (sql.contains("FROM genres g") && sql.contains("ORDER BY g.name ASC")) {
+                when(q.getResultList()).thenReturn(List.of("Action", "Sci-Fi", 42));
+            } else if (sql.contains("FROM animes a")) {
+                when(q.getResultList()).thenReturn(List.of(animeId));
+            } else {
+                when(q.getResultList()).thenReturn(List.of());
+            }
+            return q;
+        });
+
+        LocalSearchPage page = adapter.searchLocal("Steins", AnimeFormat.TV, "Sci-Fi", 0, 20);
+        assertThat(page.totalElements()).isEqualTo(1L);
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().getFirst().genres()).containsExactly("Action", "Fantasy");
+
+        List<Anime> suggestions = adapter.suggestLocal("Steins;Gate", AnimeFormat.TV, null, 5);
+        assertThat(suggestions).hasSize(1);
+        assertThat(suggestions.getFirst().genres()).containsExactly("Action", "Fantasy");
+
+        assertThat(adapter.findAllGenreNames()).containsExactly("Action", "Sci-Fi");
+    }
+
+    @Test
     void upsertRelationsCreatesHydratedCoverStubsAndBackfillsLegacyStubs() {
         UUID sourceId = UUID.randomUUID();
         UUID legacyStubId = UUID.randomUUID();

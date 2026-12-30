@@ -19,7 +19,11 @@ public interface AnimeEntryRepositoryPort {
 
     void deleteByUserIdAndAnimeId(UUID userId, UUID animeId);
 
-    EntryPage findByUserId(UUID userId, WatchStatus status, int page, int size);
+    default EntryPage findByUserId(UUID userId, WatchStatus status, int page, int size) {
+        return findByUserId(userId, status, null, null, page, size);
+    }
+
+    EntryPage findByUserId(UUID userId, WatchStatus status, String genre, String query, int page, int size);
 
     List<AnimeEntry> findAllByUserId(UUID userId);
 

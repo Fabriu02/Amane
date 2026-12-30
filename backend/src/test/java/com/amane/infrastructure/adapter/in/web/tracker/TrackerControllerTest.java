@@ -121,9 +121,9 @@ class TrackerControllerTest {
                 .thenReturn(trackedWithNotes);
         when(manageRewatchUseCase.startRewatch(userId, animeId)).thenReturn(trackedWithNotes);
         when(manageRewatchUseCase.cancelRewatch(userId, animeId)).thenReturn(trackedWithNotes);
-        when(getUserAnimeListUseCase.getMyList(userId, null, 0, 20))
+        when(getUserAnimeListUseCase.getMyList(userId, null, null, null, 0, 20))
                 .thenReturn(new AnimeEntryPageResult(List.of(trackedWithNotes), 0, 20, 1, 1));
-        when(getUserAnimeListUseCase.getUserList(userId, "Ren01", null, 0, 20))
+        when(getUserAnimeListUseCase.getUserList(userId, "Ren01", null, null, null, 0, 20))
                 .thenReturn(new AnimeEntryPageResult(List.of(trackedMaskedNotes), 0, 20, 1, 1));
         when(getPublicUserProfileUseCase.getPublicProfile(userId, "Ren01"))
                 .thenReturn(new PublicUserProfileView(
@@ -177,6 +177,27 @@ class TrackerControllerTest {
 
         mockMvc.perform(delete("/api/v1/me/list/{animeId}", animeId).with(verifiedJwt()))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void listEndpointsAcceptGenreAndQueryFilters() throws Exception {
+        when(getUserAnimeListUseCase.getMyList(userId, null, "Fantasy", "Frieren", 0, 20))
+                .thenReturn(new AnimeEntryPageResult(List.of(trackedWithNotes), 0, 20, 1, 1));
+        when(getUserAnimeListUseCase.getUserList(userId, "Ren01", null, "Sci-Fi", null, 0, 20))
+                .thenReturn(new AnimeEntryPageResult(List.of(trackedMaskedNotes), 0, 20, 1, 1));
+
+        mockMvc.perform(get("/api/v1/me/list")
+                        .param("genre", "Fantasy")
+                        .param("q", "Frieren")
+                        .with(verifiedJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].notes").value("Private note"));
+
+        mockMvc.perform(get("/api/v1/users/Ren01/list")
+                        .param("genre", "Sci-Fi")
+                        .with(verifiedJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].notes").isEmpty());
     }
 
     private org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor

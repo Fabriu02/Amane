@@ -10,9 +10,25 @@ import java.util.UUID;
  */
 public interface GetUserAnimeListUseCase {
 
-    AnimeEntryPageResult getMyList(UUID userId, WatchStatus status, int page, int size);
+    default AnimeEntryPageResult getMyList(UUID userId, WatchStatus status, int page, int size) {
+        return getMyList(userId, status, null, null, page, size);
+    }
 
-    AnimeEntryPageResult getUserList(UUID viewerId, String targetUsername, WatchStatus status, int page, int size);
+    AnimeEntryPageResult getMyList(UUID userId, WatchStatus status, String genre, String query, int page, int size);
+
+    default AnimeEntryPageResult getUserList(UUID viewerId, String targetUsername, WatchStatus status, int page, int size) {
+        return getUserList(viewerId, targetUsername, status, null, null, page, size);
+    }
+
+    AnimeEntryPageResult getUserList(
+            UUID viewerId,
+            String targetUsername,
+            WatchStatus status,
+            String genre,
+            String query,
+            int page,
+            int size
+    );
 
     record AnimeEntryPageResult(
             List<TrackedAnimeEntry> content,

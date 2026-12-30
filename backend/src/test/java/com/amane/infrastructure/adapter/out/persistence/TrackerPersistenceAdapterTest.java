@@ -69,6 +69,38 @@ class TrackerPersistenceAdapterTest {
     }
 
     @Test
+    void filtersEntriesByGenreAndQueryThroughNativeSqlPagination() {
+        UUID userId = UUID.randomUUID();
+        UUID entryId = UUID.randomUUID();
+        UUID animeId = UUID.randomUUID();
+        AnimeEntryJpaEntity entity = new AnimeEntryJpaEntity(
+                entryId, userId, animeId, WatchStatus.WATCHING, 5, 0, false, (short) 8, "Good", 1L, NOW, NOW
+        );
+
+        Query countQuery = mock(Query.class);
+        Query idsQuery = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenAnswer(inv -> {
+            String sql = inv.getArgument(0);
+            return sql.startsWith("SELECT COUNT(*)") ? countQuery : idsQuery;
+        });
+        when(countQuery.setParameter(anyString(), any())).thenReturn(countQuery);
+        when(idsQuery.setParameter(anyString(), any())).thenReturn(idsQuery);
+        when(countQuery.getSingleResult()).thenReturn(2L);
+        when(idsQuery.getResultList()).thenReturn(List.of(entryId));
+        when(entryJpaRepository.findAllById(any())).thenReturn(List.of(entity));
+
+        var filtered = adapter.findByUserId(userId, WatchStatus.WATCHING, "Fantasy", "Frieren", 0, 20);
+        assertThat(filtered.totalElements()).isEqualTo(2L);
+        assertThat(filtered.totalPages()).isEqualTo(1);
+        assertThat(filtered.content()).hasSize(1);
+        assertThat(filtered.content().getFirst().getAnimeId()).isEqualTo(animeId);
+
+        var queryOnly = adapter.findByUserId(userId, null, null, "Steins;Gate", 1, 10);
+        assertThat(queryOnly.totalElements()).isEqualTo(2L);
+        assertThat(queryOnly.content()).hasSize(1);
+    }
+
+    @Test
     void handlesSocialLookupsAndBayesianCommunityMetricsQueries() {
         UUID u1 = UUID.randomUUID();
         UUID u2 = UUID.randomUUID();

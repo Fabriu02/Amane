@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Lock } from 'lucide-react';
-import { useState } from 'react';
+import { Lock, Search, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { ApiError } from '../api/mockApi';
@@ -8,8 +8,17 @@ import type { Visibility, WatchStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { CoverImage } from '../components/CoverImage';
 import { ListRowSkeleton } from '../components/Skeletons';
-import { Breadcrumb, Tabs, WatchStatusBadge, type TabOption } from '../components/ui';
+import { Breadcrumb, Button, Tabs, TextInput, WatchStatusBadge, type TabOption } from '../components/ui';
 import { useI18n } from '../i18n/I18nContext';
+import { formatGenreLabel, scoreFlexibleAnimeMatch } from '../utils/animeSearch';
+
+function profileChipClass(active: boolean): string {
+  return `min-h-7 rounded-[4px] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-all active:scale-[0.98] ${
+    active
+      ? 'bg-[#E11D48] font-semibold text-white'
+      : 'border border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-600 hover:text-white'
+  }`;
+}
 
 const FILTER_TABS: Array<TabOption<'ALL' | WatchStatus>> = [
   { value: 'ALL', label: 'Todos' },
@@ -29,10 +38,17 @@ const VISIBILITY_LABEL: Record<Visibility, string> = {
 export function ProfilePage() {
   const { username: routeUsername } = useParams<{ username?: string }>();
   const { user } = useAuth();
-  const { formatTitle, t } = useI18n();
+  const { formatTitle, lang, t } = useI18n();
   const [tab, setTab] = useState<'ALL' | WatchStatus>('ALL');
+  const [profileQuery, setProfileQuery] = useState('');
+  const [profileGenre, setProfileGenre] = useState('');
 
   const targetUsername = routeUsername ?? user?.username ?? '';
+
+  useEffect(() => {
+    setProfileQuery('');
+    setProfileGenre('');
+  }, [targetUsername]);
   const isOwnProfile =
     Boolean(user?.username) && targetUsername.toLowerCase() === (user?.username ?? '').toLowerCase();
   const statusFilter = tab === 'ALL' ? undefined : tab;
@@ -77,6 +93,30 @@ export function ProfilePage() {
 
   const isListPrivate =
     listError instanceof ApiError && (listError.status === 403 || listError.errorCode === 'LIST_PRIVATE');
+
+  const listEntries = listData?.content ?? [];
+  const listGenres = Array.from(new Set(listEntries.flatMap((entry) => entry.anime.genres ?? []))).sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const trimmedProfileQuery = profileQuery.trim();
+  const visibleEntries = listEntries.filter((entry) => {
+    if (
+      profileGenre &&
+      !(entry.anime.genres ?? []).some((genre) => genre.toLowerCase() === profileGenre.toLowerCase())
+    ) {
+      return false;
+    }
+    if (trimmedProfileQuery && scoreFlexibleAnimeMatch(entry.anime, trimmedProfileQuery, lang) <= 0) {
+      return false;
+    }
+    return true;
+  });
+  const hasProfileFilters = profileGenre !== '' || trimmedProfileQuery !== '';
+
+  function clearProfileFilters() {
+    setProfileQuery('');
+    setProfileGenre('');
+  }
 
   return (
     <div className="space-y-8">
@@ -157,6 +197,66 @@ export function ProfilePage() {
       <section className="space-y-4">
         {!isListPrivate && <Tabs label="Filtrar lista del perfil" value={tab} options={FILTER_TABS} onChange={setTab} />}
 
+        {!isListPrivate && (
+          <div className="space-y-3 border-b border-zinc-800/80 pb-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="w-full sm:max-w-sm">
+                <TextInput
+                  label={t.listSearchLabel}
+                  value={profileQuery}
+                  onChange={(e) => setProfileQuery(e.target.value)}
+                  placeholder={t.listSearchPlaceholder}
+                  leftIcon={<Search className="h-4 w-4" />}
+                  rightSlot={
+                    profileQuery ? (
+                      <button
+                        type="button"
+                        aria-label="Limpiar búsqueda"
+                        onClick={() => setProfileQuery('')}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null
+                  }
+                />
+              </div>
+              {hasProfileFilters && (
+                <Button variant="secondary" size="sm" onClick={clearProfileFilters}>
+                  {t.clearFilters}
+                </Button>
+              )}
+            </div>
+
+            {listGenres.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.genreLabel}>
+                <button
+                  type="button"
+                  aria-pressed={profileGenre === ''}
+                  onClick={() => setProfileGenre('')}
+                  className={profileChipClass(profileGenre === '')}
+                >
+                  {t.allGenresLabel}
+                </button>
+                {listGenres.map((genre) => {
+                  const active = profileGenre.toLowerCase() === genre.toLowerCase();
+                  return (
+                    <button
+                      key={genre}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setProfileGenre(genre)}
+                      className={profileChipClass(active)}
+                    >
+                      {formatGenreLabel(genre, lang)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {isListPrivate ? (
           <div className="flex items-center gap-3 rounded-[4px] border border-zinc-800 bg-[#111114] px-4 py-6 text-zinc-300">
             <Lock className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
@@ -166,11 +266,22 @@ export function ProfilePage() {
           </div>
         ) : loadingList ? (
           <ListRowSkeleton count={3} />
-        ) : !listData || listData.content.length === 0 ? (
-          <p className="py-12 text-center text-xs text-zinc-400">No hay obras registradas en esta categoría.</p>
+        ) : visibleEntries.length === 0 ? (
+          <div className="space-y-3 py-12 text-center">
+            <p className="text-xs text-zinc-400">
+              {hasProfileFilters
+                ? 'No hay obras que coincidan con estos filtros.'
+                : 'No hay obras registradas en esta categoría.'}
+            </p>
+            {hasProfileFilters && (
+              <Button variant="secondary" size="sm" onClick={clearProfileFilters}>
+                {t.clearFilters}
+              </Button>
+            )}
+          </div>
         ) : (
           <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
-            {listData.content.map((entry) => {
+            {visibleEntries.map((entry) => {
               const total = entry.anime.totalEpisodes;
               const shownTitle = formatTitle(entry.anime);
               return (

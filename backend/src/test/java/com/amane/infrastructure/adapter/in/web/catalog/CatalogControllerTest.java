@@ -96,7 +96,14 @@ class CatalogControllerTest {
         mockMvc.perform(get("/api/v1/animes").param("q", "Frieren").param("format", "TV"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.catalogDegraded").value(false))
-                .andExpect(jsonPath("$.content[0].canonicalTitle").value("Sousou no Frieren"));
+                .andExpect(jsonPath("$.content[0].canonicalTitle").value("Sousou no Frieren"))
+                .andExpect(jsonPath("$.content[0].genres[0]").value("Adventure"));
+
+        // Flexible 1-char searches are accepted (ADR-003 L2-only path), no longer 400 for <3
+        mockMvc.perform(get("/api/v1/animes").param("q", "a"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/animes").param("q", "86"))
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/animes/{id}", animeId))
                 .andExpect(status().isOk())
@@ -120,8 +127,44 @@ class CatalogControllerTest {
     }
 
     @Test
-    void searchRejectsQueryShorterThan3CharsWith400() throws Exception {
-        mockMvc.perform(get("/api/v1/animes").param("q", "ab"))
+    void searchRejectsEmptyOrOverlongQueryWith400ValidationError() throws Exception {
+        mockMvc.perform(get("/api/v1/animes").param("q", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/animes").param("q", "x".repeat(101)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void guestCanUseSuggestAndGenresWithoutToken() throws Exception {
+        Anime frieren = new Anime(
+                UUID.randomUUID(), "Sousou no Frieren", AnimeFormat.TV, 28, 24, AiringStatus.FINISHED,
+                AnimeSeason.FALL, 2023, null, null, new BigDecimal("9.10"), CatalogStatus.LINKED, NOW,
+                new ExternalIds("154587", "52991"), List.of(), List.of("Fantasy"), List.of(), null, null
+        );
+        when(searchAnimeUseCase.suggest("Fri", null, null, 8)).thenReturn(List.of(frieren));
+        when(searchAnimeUseCase.listAvailableGenres()).thenReturn(List.of("Action", "Fantasy"));
+
+        mockMvc.perform(get("/api/v1/catalog/suggest").param("q", "Fri"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].canonicalTitle").value("Sousou no Frieren"))
+                .andExpect(jsonPath("$.items[0].genres[0]").value("Fantasy"));
+
+        mockMvc.perform(get("/api/v1/catalog/genres"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0]").value("Action"))
+                .andExpect(jsonPath("$.items[1]").value("Fantasy"));
+    }
+
+    @Test
+    void suggestRejectsMissingOrBlankQueryWith400ValidationError() throws Exception {
+        mockMvc.perform(get("/api/v1/catalog/suggest"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/api/v1/catalog/suggest").param("q", "   "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }

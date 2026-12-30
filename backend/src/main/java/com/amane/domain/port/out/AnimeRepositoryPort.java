@@ -32,6 +32,16 @@ public interface AnimeRepositoryPort {
     LocalSearchPage searchLocal(String query, AnimeFormat format, String genre, int page, int size);
 
     /**
+     * L2-first autocomplete over canonical and alternate titles without external catalog calls (ADR-003).
+     */
+    List<Anime> suggestLocal(String query, AnimeFormat format, String genre, int limit);
+
+    /**
+     * Lists distinct genre names currently persisted in the L2 catalog.
+     */
+    List<String> findAllGenreNames();
+
+    /**
      * Local fallback for trending feed ordered by recent Amane activity / global score (ADR-004).
      */
     List<Anime> findLocalTrendingFallback(int limit);

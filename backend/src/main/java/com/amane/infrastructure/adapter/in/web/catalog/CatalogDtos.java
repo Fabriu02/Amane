@@ -36,7 +36,8 @@ public final class CatalogDtos {
             String coverImageUrl,
             BigDecimal globalScore,
             BigDecimal amaneScore,
-            int amaneScoreCount
+            int amaneScoreCount,
+            List<String> genres
     ) {
         public static AnimeSummaryResponse from(Anime anime) {
             return new AnimeSummaryResponse(
@@ -52,7 +53,8 @@ public final class CatalogDtos {
                     anime.coverImageUrl(),
                     anime.globalScore(),
                     anime.amaneMetric().amaneScore(),
-                    anime.amaneMetric().voteCount()
+                    anime.amaneMetric().voteCount(),
+                    anime.genres()
             );
         }
     }
@@ -158,6 +160,22 @@ public final class CatalogDtos {
     ) {
         public static CommunityTopResponse from(List<Anime> items) {
             return new CommunityTopResponse(items.stream().map(AnimeSummaryResponse::from).toList());
+        }
+    }
+
+    public record CatalogSuggestResponse(
+            List<AnimeSummaryResponse> items
+    ) {
+        public static CatalogSuggestResponse from(List<Anime> items) {
+            return new CatalogSuggestResponse(items.stream().map(AnimeSummaryResponse::from).toList());
+        }
+    }
+
+    public record CatalogGenresResponse(
+            List<String> items
+    ) {
+        public static CatalogGenresResponse from(List<String> items) {
+            return new CatalogGenresResponse(items);
         }
     }
 }

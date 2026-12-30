@@ -158,7 +158,28 @@ public class TrackerService implements
     @Override
     @Transactional(readOnly = true)
     public AnimeEntryPageResult getMyList(UUID userId, WatchStatus status, int page, int size) {
-        return loadEntriesPage(userId, status, page, size, true);
+        return getMyList(userId, status, null, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AnimeEntryPageResult getMyList(
+            UUID userId,
+            WatchStatus status,
+            String genre,
+            String query,
+            int page,
+            int size
+    ) {
+        return loadEntriesPage(
+                userId,
+                status,
+                normalizeFilter(genre),
+                normalizeFilter(query),
+                page,
+                size,
+                true
+        );
     }
 
     @Override
@@ -167,6 +188,20 @@ public class TrackerService implements
             UUID viewerId,
             String targetUsername,
             WatchStatus status,
+            int page,
+            int size
+    ) {
+        return getUserList(viewerId, targetUsername, status, null, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AnimeEntryPageResult getUserList(
+            UUID viewerId,
+            String targetUsername,
+            WatchStatus status,
+            String genre,
+            String query,
             int page,
             int size
     ) {
@@ -179,7 +214,15 @@ public class TrackerService implements
                 && socialRelationLookupPort.areAcceptedFriends(viewerId, owner.getId());
 
         boolean includeNotes = privacyPolicy.evaluateListAndNotesAccess(viewerId, owner, blocked, friends);
-        return loadEntriesPage(owner.getId(), status, page, size, includeNotes);
+        return loadEntriesPage(
+                owner.getId(),
+                status,
+                normalizeFilter(genre),
+                normalizeFilter(query),
+                page,
+                size,
+                includeNotes
+        );
     }
 
     @Override
@@ -267,11 +310,13 @@ public class TrackerService implements
     private AnimeEntryPageResult loadEntriesPage(
             UUID ownerId,
             WatchStatus status,
+            String genre,
+            String query,
             int page,
             int size,
             boolean includeNotes
     ) {
-        EntryPage entryPage = entryRepositoryPort.findByUserId(ownerId, status, page, size);
+        EntryPage entryPage = entryRepositoryPort.findByUserId(ownerId, status, genre, query, page, size);
         List<TrackedAnimeEntry> hydrated = entryPage.content().stream()
                 .map(entry -> new TrackedAnimeEntry(entry, loadAnimeOrThrow(entry.getAnimeId()), includeNotes))
                 .toList();
@@ -282,6 +327,10 @@ public class TrackerService implements
                 entryPage.totalElements(),
                 entryPage.totalPages()
         );
+    }
+
+    private static String normalizeFilter(String value) {
+        return (value == null || value.isBlank()) ? null : value.trim();
     }
 
     private Anime loadAnimeOrThrow(UUID animeId) {

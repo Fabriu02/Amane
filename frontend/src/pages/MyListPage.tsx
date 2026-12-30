@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus, RotateCcw, StickyNote, Trash2, XCircle } from 'lucide-react';
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { Minus, Plus, RotateCcw, Search, StickyNote, Trash2, X, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { AnimeEntryResponse, WatchStatus } from '../api/types';
@@ -12,11 +12,13 @@ import {
   SelectField,
   Tabs,
   TextArea,
+  TextInput,
   WatchStatusBadge,
   useToast,
   type TabOption,
 } from '../components/ui';
 import { useI18n } from '../i18n/I18nContext';
+import { CANONICAL_GENRES, formatGenreLabel, scoreFlexibleAnimeMatch } from '../utils/animeSearch';
 
 const FILTER_TABS: Array<TabOption<'ALL' | WatchStatus>> = [
   { value: 'ALL', label: 'Todos' },
@@ -26,6 +28,14 @@ const FILTER_TABS: Array<TabOption<'ALL' | WatchStatus>> = [
   { value: 'ON_HOLD', label: 'En pausa' },
   { value: 'DROPPED', label: 'Abandonados' },
 ];
+
+function chipClass(active: boolean): string {
+  return `min-h-7 rounded-[4px] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-all active:scale-[0.98] ${
+    active
+      ? 'bg-[#E11D48] font-semibold text-white'
+      : 'border border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-600 hover:text-white'
+  }`;
+}
 
 function EpisodeProgressControl({
   episodesWatched,
@@ -130,21 +140,112 @@ function EpisodeProgressControl({
 
 export function MyListPage() {
   const queryClient = useQueryClient();
-  const { formatTitle } = useI18n();
+  const { formatTitle, lang, t } = useI18n();
   const { notify } = useToast();
 
   const [tab, setTab] = useState<'ALL' | WatchStatus>('ALL');
+  const [rawListQuery, setRawListQuery] = useState('');
+  const [debouncedListQuery, setDebouncedListQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState('');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [busyAnimeId, setBusyAnimeId] = useState<string | null>(null);
   const [entryToDelete, setEntryToDelete] = useState<AnimeEntryResponse | null>(null);
 
+  const trimmedListQuery = rawListQuery.trim();
+
+  useEffect(() => {
+    if (!trimmedListQuery) {
+      setDebouncedListQuery('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedListQuery(trimmedListQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [trimmedListQuery]);
+
   const statusFilter = tab === 'ALL' ? undefined : tab;
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['my-list', tab],
-    queryFn: () => api.getMyList(statusFilter),
+  const { data: baseData, isLoading } = useQuery({
+    queryKey: ['my-list', 'base', tab, selectedGenre],
+    queryFn: () => api.getMyList(statusFilter, { genre: selectedGenre || undefined }),
   });
+
+  const hasMorePagesOnServer = (baseData?.totalPages ?? 1) > 1;
+
+  const { data: serverFilteredData } = useQuery({
+    queryKey: ['my-list', 'filtered', tab, selectedGenre, debouncedListQuery],
+    queryFn: () =>
+      api.getMyList(statusFilter, {
+        genre: selectedGenre || undefined,
+        q: debouncedListQuery || undefined,
+      }),
+    enabled: debouncedListQuery.length >= 1 && hasMorePagesOnServer,
+  });
+
+  const { data: overviewData } = useQuery({
+    queryKey: ['my-list', 'overview'],
+    queryFn: () => api.getMyList(),
+  });
+
+  const genreCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of overviewData?.content ?? []) {
+      for (const genre of entry.anime.genres ?? []) {
+        counts.set(genre, (counts.get(genre) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [overviewData]);
+
+  const availableGenres = useMemo(() => {
+    const present = Array.from(genreCounts.keys()).sort((a, b) => {
+      const diff = (genreCounts.get(b) ?? 0) - (genreCounts.get(a) ?? 0);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    });
+    if (present.length === 0) {
+      return [...CANONICAL_GENRES];
+    }
+    if (selectedGenre && !present.some((existing) => existing.toLowerCase() === selectedGenre.toLowerCase())) {
+      present.push(selectedGenre);
+    }
+    return present;
+  }, [genreCounts, selectedGenre]);
+
+  const visibleEntries = useMemo(() => {
+    const baseEntries = baseData?.content ?? [];
+    if (!trimmedListQuery) {
+      return baseEntries;
+    }
+    const scoredLocal = baseEntries
+      .map((entry) => ({ entry, score: scoreFlexibleAnimeMatch(entry.anime, trimmedListQuery, lang) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.entry);
+
+    if (hasMorePagesOnServer && debouncedListQuery === trimmedListQuery && serverFilteredData) {
+      const seen = new Set(scoredLocal.map((e) => e.id));
+      const merged = [...scoredLocal];
+      for (const remote of serverFilteredData.content) {
+        if (!seen.has(remote.id)) {
+          seen.add(remote.id);
+          merged.push(remote);
+        }
+      }
+      return merged;
+    }
+    return scoredLocal;
+  }, [baseData, trimmedListQuery, lang, hasMorePagesOnServer, debouncedListQuery, serverFilteredData]);
+
+  const hasActiveFilters = tab !== 'ALL' || selectedGenre !== '' || trimmedListQuery !== '';
+
+  function clearListFilters() {
+    setRawListQuery('');
+    setDebouncedListQuery('');
+    setSelectedGenre('');
+    setTab('ALL');
+  }
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['my-list'] });
@@ -183,16 +284,84 @@ export function MyListPage() {
 
       <Tabs label="Filtrar obras por estado" value={tab} options={FILTER_TABS} onChange={setTab} />
 
+      <div className="flex flex-col gap-3 border-b border-zinc-800/80 pb-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full sm:max-w-sm">
+            <TextInput
+              label={t.listSearchLabel}
+              value={rawListQuery}
+              onChange={(e) => setRawListQuery(e.target.value)}
+              placeholder={t.listSearchPlaceholder}
+              leftIcon={<Search className="h-4 w-4" />}
+              rightSlot={
+                rawListQuery ? (
+                  <button
+                    type="button"
+                    aria-label="Limpiar búsqueda"
+                    onClick={() => setRawListQuery('')}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null
+              }
+            />
+          </div>
+          {hasActiveFilters && (
+            <Button variant="secondary" size="sm" onClick={clearListFilters}>
+              {t.clearFilters}
+            </Button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.genreLabel}>
+          <button
+            type="button"
+            aria-pressed={selectedGenre === ''}
+            onClick={() => setSelectedGenre('')}
+            className={chipClass(selectedGenre === '')}
+          >
+            {t.allGenresLabel}
+          </button>
+          {availableGenres.map((genre) => {
+            const count = genreCounts.get(genre) ?? 0;
+            const active = selectedGenre.toLowerCase() === genre.toLowerCase();
+            return (
+              <button
+                key={genre}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedGenre(genre)}
+                className={chipClass(active)}
+              >
+                {formatGenreLabel(genre, lang)}
+                {count > 0 ? ` (${count})` : ''}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {isLoading ? (
         <ListRowSkeleton count={5} />
-      ) : !data || data.content.length === 0 ? (
-        <div className="space-y-3 border-b border-zinc-800/80 py-16 text-center">
-          <p className="text-sm font-medium text-zinc-200">No tenés obras en esta categoría.</p>
-          <p className="text-xs text-zinc-400">Buscá una serie o película en el catálogo para empezar tu registro.</p>
-        </div>
+      ) : visibleEntries.length === 0 ? (
+        hasActiveFilters ? (
+          <div className="space-y-3 border-b border-zinc-800/80 py-16 text-center">
+            <p className="text-sm font-medium text-zinc-200">No hay obras que coincidan con estos filtros.</p>
+            <p className="text-xs text-zinc-400">Probá con otro género o limpiá la búsqueda.</p>
+            <Button variant="secondary" size="sm" onClick={clearListFilters}>
+              {t.clearFilters}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3 border-b border-zinc-800/80 py-16 text-center">
+            <p className="text-sm font-medium text-zinc-200">No tenés obras en esta categoría.</p>
+            <p className="text-xs text-zinc-400">Buscá una serie o película en el catálogo para empezar tu registro.</p>
+          </div>
+        )
       ) : (
         <div className="divide-y divide-zinc-800/80 border-b border-zinc-800/80">
-          {data.content.map((entry) => {
+          {visibleEntries.map((entry) => {
             const total = entry.anime.totalEpisodes;
             const canComplete = total !== null && entry.anime.airingStatus === 'FINISHED';
             const canRewatch = entry.status === 'COMPLETED' && canComplete;
@@ -240,6 +409,30 @@ export function MyListPage() {
                           </div>
                         )}
                       </div>
+
+                      {(entry.anime.genres ?? []).length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {(entry.anime.genres ?? []).slice(0, 3).map((genre) => {
+                            const active = selectedGenre.toLowerCase() === genre.toLowerCase();
+                            return (
+                              <button
+                                key={genre}
+                                type="button"
+                                onClick={() => setSelectedGenre(genre)}
+                                aria-pressed={active}
+                                title={`Filtrar mi lista por ${formatGenreLabel(genre, lang)}`}
+                                className={`rounded-[3px] border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                                  active
+                                    ? 'border-[#E11D48] bg-[#E11D48]/15 text-rose-200'
+                                    : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:border-[#E11D48] hover:text-white'
+                                }`}
+                              >
+                                {formatGenreLabel(genre, lang)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
 

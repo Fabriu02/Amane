@@ -8,6 +8,8 @@ import type {
   AnimeSearchPage,
   BlockedUserResponse,
   CatalogFeedResponse,
+  CatalogGenresResponse,
+  CatalogSuggestResponse,
   CommunityTopResponse,
   CurrentUserProfile,
   DiscoveryResponse,
@@ -147,6 +149,18 @@ export const api = {
     return request<AnimeSearchPage>(`/animes?${qs.toString()}`);
   },
 
+  suggestAnimes: (params: { q: string; format?: AnimeFormat; genre?: string; limit?: number }) => {
+    if (isMockMode()) return mockApi.suggestAnimes(params);
+    const qs = new URLSearchParams({ q: params.q });
+    if (params.format) qs.set('format', params.format);
+    if (params.genre) qs.set('genre', params.genre);
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    return request<CatalogSuggestResponse>(`/catalog/suggest?${qs.toString()}`);
+  },
+
+  getCatalogGenres: () =>
+    isMockMode() ? mockApi.getCatalogGenres() : request<CatalogGenresResponse>('/catalog/genres'),
+
   getAnimeById: (animeId: string) =>
     isMockMode() ? mockApi.getAnimeById(animeId) : request<AnimeDetail>(`/animes/${animeId}`),
 
@@ -163,10 +177,14 @@ export const api = {
     return request<CommunityTopResponse>(`/catalog/top?${qs.toString()}`);
   },
 
-  getMyList: (status?: WatchStatus) => {
-    if (isMockMode()) return mockApi.getMyList(status);
-    const qs = status ? `?status=${status}&size=50` : '?size=50';
-    return request<AnimeEntryPage>(`/me/list${qs}`);
+  getMyList: (status?: WatchStatus, filters?: { genre?: string; q?: string }) => {
+    if (isMockMode()) return mockApi.getMyList(status, filters);
+    const qs = new URLSearchParams();
+    if (status) qs.set('status', status);
+    if (filters?.genre) qs.set('genre', filters.genre);
+    if (filters?.q) qs.set('q', filters.q);
+    qs.set('size', '50');
+    return request<AnimeEntryPage>(`/me/list?${qs.toString()}`);
   },
 
   addAnime: (animeId: string, status: WatchStatus, score: number | null = null, notes: string | null = null) =>
@@ -210,11 +228,14 @@ export const api = {
       ? mockApi.getUserProfile(username)
       : request<PublicUserProfile>(`/users/${encodeURIComponent(username)}`),
 
-  getUserList: (username: string, status?: WatchStatus) => {
-    const qs = status ? `?status=${status}&size=50` : '?size=50';
-    return isMockMode()
-      ? mockApi.getUserList(username, status)
-      : request<AnimeEntryPage>(`/users/${encodeURIComponent(username)}/list${qs}`);
+  getUserList: (username: string, status?: WatchStatus, filters?: { genre?: string; q?: string }) => {
+    if (isMockMode()) return mockApi.getUserList(username, status, filters);
+    const qs = new URLSearchParams();
+    if (status) qs.set('status', status);
+    if (filters?.genre) qs.set('genre', filters.genre);
+    if (filters?.q) qs.set('q', filters.q);
+    qs.set('size', '50');
+    return request<AnimeEntryPage>(`/users/${encodeURIComponent(username)}/list?${qs.toString()}`);
   },
 
   getFriendships: (filter: FriendshipFilter) =>

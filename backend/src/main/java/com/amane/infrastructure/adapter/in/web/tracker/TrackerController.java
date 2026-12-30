@@ -21,6 +21,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -69,11 +70,13 @@ public class TrackerController {
     public ResponseEntity<AnimeEntryPageResponse> getMyAnimeList(
             @RequestAttribute(AuthenticatedUser.REQUEST_ATTRIBUTE) AuthenticatedUser currentUser,
             @RequestParam(required = false) WatchStatus status,
+            @RequestParam(required = false) @Size(max = 64) String genre,
+            @RequestParam(required = false) @Size(min = 1, max = 100) String q,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size
     ) {
         return ResponseEntity.ok(AnimeEntryPageResponse.from(
-                getUserAnimeListUseCase.getMyList(currentUser.userId(), status, page, size)
+                getUserAnimeListUseCase.getMyList(currentUser.userId(), status, genre, q, page, size)
         ));
     }
 
@@ -166,11 +169,13 @@ public class TrackerController {
             @RequestAttribute(AuthenticatedUser.REQUEST_ATTRIBUTE) AuthenticatedUser currentUser,
             @PathVariable @Pattern(regexp = "^[a-zA-Z0-9]{3,20}$") String username,
             @RequestParam(required = false) WatchStatus status,
+            @RequestParam(required = false) @Size(max = 64) String genre,
+            @RequestParam(required = false) @Size(min = 1, max = 100) String q,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size
     ) {
         return ResponseEntity.ok(AnimeEntryPageResponse.from(
-                getUserAnimeListUseCase.getUserList(currentUser.userId(), username, status, page, size)
+                getUserAnimeListUseCase.getUserList(currentUser.userId(), username, status, genre, q, page, size)
         ));
     }
 }

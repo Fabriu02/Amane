@@ -18,6 +18,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useI18n } from '../i18n/I18nContext';
+import { formatGenreLabel } from '../utils/animeSearch';
 
 const AIRING_LABELS: Record<AiringStatus, string> = {
   FINISHED: 'Finalizado',
@@ -28,7 +29,7 @@ const AIRING_LABELS: Record<AiringStatus, string> = {
 export function AnimeDetailPage() {
   const { animeId = '' } = useParams();
   const { user } = useAuth();
-  const { formatTitle, t } = useI18n();
+  const { formatTitle, lang, t } = useI18n();
   const { notify } = useToast();
   const queryClient = useQueryClient();
 
@@ -187,12 +188,13 @@ export function AnimeDetailPage() {
                   </span>
                 )}
                 {anime.genres.map((g) => (
-                  <span
+                  <Link
                     key={g}
-                    className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2.5 py-1 text-[11px] text-zinc-300"
+                    to={`/?genre=${encodeURIComponent(g)}`}
+                    className="rounded-[3px] border border-zinc-800 bg-[#111114] px-2.5 py-1 text-[11px] text-zinc-300 transition-colors hover:border-[#E11D48] hover:text-white"
                   >
-                    {g}
-                  </span>
+                    {formatGenreLabel(g, lang)}
+                  </Link>
                 ))}
               </div>
 

@@ -3,10 +3,12 @@ package com.amane.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.amane.domain.exception.ResourceNotFoundException;
@@ -172,6 +174,65 @@ class CatalogServiceTest {
                 .thenReturn(List.of(synced));
         SeasonalFeedResult seasonalFallback = catalogService.getSeasonal(SeasonalSort.SCORE);
         assertThat(seasonalFallback.catalogDegraded()).isTrue();
+    }
+
+    @Test
+    void singleCharacterSearchStaysLocalWithoutConsumingAniListQuota() {
+        Anime local = sampleAnime(UUID.randomUUID(), "K-On!", AiringStatus.FINISHED, NOW);
+        when(animeRepositoryPort.searchLocal("K", AnimeFormat.TV, "Fantasy", 0, 20))
+                .thenReturn(new LocalSearchPage(List.of(local), 1, 1));
+
+        AnimeSearchResult result = catalogService.search(
+                new SearchQuery(" K ", AnimeFormat.TV, " Fantasy ", 0, 20)
+        );
+
+        assertThat(result.catalogDegraded()).isFalse();
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.totalElements()).isEqualTo(1L);
+        verify(animeCatalogPort, never()).search(any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void twoCharSearchWithEmptyExternalPageRescuesLocalMatches() {
+        Anime local = sampleAnime(UUID.randomUUID(), "86", AiringStatus.FINISHED, NOW);
+        when(animeCatalogPort.search("86", null, null, 0, 20))
+                .thenReturn(new ExternalSearchPage(List.of(), 0, 0));
+        when(animeRepositoryPort.searchLocal("86", null, null, 0, 20))
+                .thenReturn(new LocalSearchPage(List.of(local), 1, 1));
+
+        AnimeSearchResult result = catalogService.search(new SearchQuery("86", null, null, 0, 20));
+
+        assertThat(result.catalogDegraded()).isFalse();
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().getFirst().canonicalTitle()).isEqualTo("86");
+    }
+
+    @Test
+    void suggestDelegatesToLocalRepositoryAndNeverCallsAniList() {
+        Anime local = sampleAnime(UUID.randomUUID(), "Frieren", AiringStatus.FINISHED, NOW);
+        when(animeRepositoryPort.suggestLocal("Fri", AnimeFormat.TV, "Fantasy", 8))
+                .thenReturn(List.of(local));
+
+        assertThat(catalogService.suggest("  Fri ", AnimeFormat.TV, " Fantasy ", 8)).hasSize(1);
+        assertThat(catalogService.suggest("   ", null, null, 8)).isEmpty();
+        assertThat(catalogService.suggest(null, null, null, 8)).isEmpty();
+        verifyNoInteractions(animeCatalogPort);
+    }
+
+    @Test
+    void listAvailableGenresMergesCanonicalAndLocalGenresDeduplicatedAndSorted() {
+        when(animeRepositoryPort.findAllGenreNames())
+                .thenReturn(java.util.Arrays.asList("fantasy", "Isekai", "Sci-Fi", " ", null));
+
+        List<String> genres = catalogService.listAvailableGenres();
+
+        assertThat(genres).contains("Action", "Fantasy", "Isekai", "Sci-Fi");
+        assertThat(genres).doesNotContain("fantasy");
+        assertThat(genres).isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER);
+        assertThat(genres.stream().map(String::toLowerCase).distinct().count()).isEqualTo(genres.size());
+
+        when(animeRepositoryPort.findAllGenreNames()).thenReturn(null);
+        assertThat(catalogService.listAvailableGenres()).hasSize(18);
     }
 
     private ExternalAnimeData sampleExternal(String anilistId, String title) {

@@ -11,6 +11,16 @@ public interface SearchAnimeUseCase {
 
     AnimeSearchResult search(SearchQuery query);
 
+    /**
+     * L2-first autocomplete backed exclusively by PostgreSQL (never consumes AniList quota, ADR-003, F-TRK-001).
+     */
+    List<Anime> suggest(String query, AnimeFormat format, String genre, int limit);
+
+    /**
+     * Lists available catalog genres combining canonical AniList genres with locally persisted ones (F-TRK-001).
+     */
+    List<String> listAvailableGenres();
+
     record SearchQuery(
             String q,
             AnimeFormat format,

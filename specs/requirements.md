@@ -271,24 +271,28 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
 
 ### Módulo: Tracker Personal (TRK)
 
-#### F-TRK-001: Búsqueda y visualización de anime
+#### F-TRK-001: Búsqueda flexible, autocompletado en vivo y filtrado por género
 - **Historia de Usuario:**  
   *Como* usuario registrado o invitado,  
-  *quiero* buscar animes por su título o género,  
-  *para* encontrar la obra exacta que deseo consultar o añadir a mi lista.
+  *quiero* buscar animes de forma flexible con sugerencias predictivas a medida que escribo y filtrarlos por género o formato (tanto en el catálogo general como dentro de mi lista personal y listas visibles),  
+  *para* encontrar con rapidez la obra exacta que deseo consultar, filtrar o gestionar sin depender de grafías exactas.
 - **Criterios de Aceptación:**
-  - **Criterio 1 (Camino feliz - Búsqueda exitosa):**  
-    *Dado que* el usuario se encuentra en la barra de búsqueda e ingresa al menos 3 caracteres,  
-    *cuando* ejecuta la búsqueda,  
-    *entonces* el sistema muestra una lista de resultados coincidentes con título, portada, año, estado de emisión y número total de episodios.
+  - **Criterio 1 (Autocompletado en vivo y búsqueda flexible - L2-First):**  
+    *Dado que* el usuario comienza a escribir desde 1 carácter en adelante en la barra de búsqueda,  
+    *cuando* ingresa texto parcial,  
+    *entonces* el sistema despliega sugerencias predictivas inmediatas priorizando coincidencias en caché local multi-título (Romaji, Inglés, Nativo y Sinónimos), tolerando diferencias de puntuación/tildes, orden de palabras y errores menores de tipeo, y enriquece resultados con el catálogo externo a partir de 2 caracteres sin agotar cuotas de sincronización.
   - **Criterio 2 (Sin coincidencias):**  
-    *Dado que* el usuario busca un término que no arroja resultados,  
+    *Dado que* el usuario busca un término o combinación de filtros que no arroja resultados,  
     *cuando* se procesa la consulta,  
-    *entonces* el sistema muestra un mensaje indicando *"No se encontraron animes que coincidan con la búsqueda"* sin arrojar error.
-  - **Criterio 3 (Filtrado por formato - RN-041):**  
-    *Dado que* el usuario realiza una búsqueda y aplica un filtro de formato (`TV`, `MOVIE`, `OVA`, `ONA`, `SPECIAL`),  
-    *cuando* se procesa la consulta,  
-    *entonces* el sistema retorna exclusivamente las obras que coincidan con el formato seleccionado mostrando su duración y número de episodios.
+    *entonces* el sistema muestra un mensaje claro indicando que no se encontraron obras coincidentes y ofrece limpiar los filtros sin arrojar error.
+  - **Criterio 3 (Filtrado por formato y género en catálogo - RN-041):**  
+    *Dado que* el usuario explora el catálogo y aplica un filtro de formato (`TV`, `MOVIE`, `OVA`, `ONA`, `SPECIAL`) y/o un filtro de género temático,  
+    *cuando* se procesa la consulta (o al seleccionar un género desde la ficha de una obra),  
+    *entonces* el sistema retorna exclusivamente las obras que cumplan con los filtros seleccionados mostrando su portada, formato, año, géneros y número de episodios.
+  - **Criterio 4 (Filtrado por género y búsqueda instantánea en lista personal y perfiles - RN-024..025):**  
+    *Dado que* un usuario registrado visualiza su lista personal (`Mi Lista`) o una lista accesible de otro perfil,  
+    *cuando* selecciona un género temático y/o escribe texto en el buscador de la lista (combinable con las pestañas de `WatchStatus`),  
+    *entonces* la lista filtra de inmediato las entradas que coincidan con el estado, género y título buscados, respetando íntegramente las políticas de privacidad y bloqueos vigentes.
 
 #### F-TRK-002: Agregar anime a lista personal
 - **Historia de Usuario:**  

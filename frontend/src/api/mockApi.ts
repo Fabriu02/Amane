@@ -10,6 +10,8 @@ import type {
   AnimeSearchPage,
   BlockedUserResponse,
   CatalogFeedResponse,
+  CatalogGenresResponse,
+  CatalogSuggestResponse,
   CommunityTopResponse,
   CurrentUserProfile,
   DiscoveryResponse,
@@ -32,6 +34,7 @@ import type {
   Visibility,
   WatchStatus,
 } from './types';
+import { CANONICAL_GENRES, normalizeSearchText, scoreFlexibleAnimeMatch } from '../utils/animeSearch';
 
 export class ApiError extends Error {
   status: number;
@@ -81,6 +84,7 @@ const MOCK_ANIMES: AnimeDetail[] = [
         seasonYear: 2026,
         coverImageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx182255-butzrqd4I0aC.jpg',
         globalScore: null,
+        genres: ['Adventure', 'Drama', 'Fantasy'],
       },
     ],
   },
@@ -506,6 +510,24 @@ export const mockStateControls = {
   },
 };
 
+function applyEntryFilters(
+  entries: AnimeEntryResponse[],
+  filters?: { genre?: string; q?: string },
+): AnimeEntryResponse[] {
+  let list = [...entries];
+  const genreFilter = filters?.genre?.trim().toLowerCase();
+  if (genreFilter) {
+    list = list.filter((entry) =>
+      (entry.anime.genres ?? []).some((genre) => genre.toLowerCase() === genreFilter),
+    );
+  }
+  const query = filters?.q?.trim();
+  if (query) {
+    list = list.filter((entry) => scoreFlexibleAnimeMatch(entry.anime, query) > 0);
+  }
+  return list;
+}
+
 export const mockApi = {
   async getMe(): Promise<CurrentUserProfile> {
     return { ...mockProfile };
@@ -573,17 +595,31 @@ export const mockApi = {
 
   async searchAnimes(params: { q?: string; format?: AnimeFormat; genre?: string }): Promise<AnimeSearchPage> {
     let list = [...MOCK_ANIMES];
-    if (params.q && params.q.trim().length > 0) {
-      const q = params.q.trim().toLowerCase();
-      list = list.filter(
-        (a) =>
-          a.canonicalTitle.toLowerCase().includes(q) ||
-          a.genres.some((g) => g.toLowerCase().includes(q)) ||
-          a.studios.some((s) => s.toLowerCase().includes(q)),
-      );
+    if (params.genre && params.genre.trim().length > 0) {
+      const targetGenre = params.genre.trim().toLowerCase();
+      list = list.filter((a) => a.genres.some((g) => g.toLowerCase() === targetGenre));
     }
     if (params.format) {
       list = list.filter((a) => a.format === params.format);
+    }
+    if (params.q && params.q.trim().length > 0) {
+      const trimmed = params.q.trim();
+      const normalizedStudio = normalizeSearchText(trimmed);
+      list = list
+        .map((anime) => {
+          let score = scoreFlexibleAnimeMatch(anime, trimmed);
+          if (
+            score === 0 &&
+            normalizedStudio &&
+            anime.studios.some((studio) => normalizeSearchText(studio).includes(normalizedStudio))
+          ) {
+            score = 40;
+          }
+          return { anime, score };
+        })
+        .filter((scored) => scored.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((scored) => scored.anime);
     }
     return {
       content: list,
@@ -593,6 +629,39 @@ export const mockApi = {
       totalPages: list.length === 0 ? 0 : 1,
       catalogDegraded: mockCatalogDegraded,
     };
+  },
+
+  async suggestAnimes(params: {
+    q: string;
+    format?: AnimeFormat;
+    genre?: string;
+    limit?: number;
+  }): Promise<CatalogSuggestResponse> {
+    const trimmed = params.q.trim();
+    if (!trimmed) return { items: [] };
+    let list = [...MOCK_ANIMES];
+    if (params.format) {
+      list = list.filter((a) => a.format === params.format);
+    }
+    if (params.genre && params.genre.trim().length > 0) {
+      const targetGenre = params.genre.trim().toLowerCase();
+      list = list.filter((a) => a.genres.some((g) => g.toLowerCase() === targetGenre));
+    }
+    const items = list
+      .map((anime) => ({ anime, score: scoreFlexibleAnimeMatch(anime, trimmed) }))
+      .filter((scored) => scored.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, params.limit ?? 8)
+      .map((scored) => scored.anime);
+    return { items };
+  },
+
+  async getCatalogGenres(): Promise<CatalogGenresResponse> {
+    const genres = new Set<string>(CANONICAL_GENRES);
+    for (const anime of MOCK_ANIMES) {
+      for (const genre of anime.genres) genres.add(genre);
+    }
+    return { items: Array.from(genres).sort((a, b) => a.localeCompare(b)) };
   },
 
   async getAnimeById(animeId: string): Promise<AnimeDetail> {
@@ -624,8 +693,12 @@ export const mockApi = {
     return { items: ranked };
   },
 
-  async getMyList(status?: WatchStatus): Promise<AnimeEntryPage> {
-    const filtered = status ? mockEntries.filter((e) => e.status === status) : [...mockEntries];
+  async getMyList(
+    status?: WatchStatus,
+    filters?: { genre?: string; q?: string },
+  ): Promise<AnimeEntryPage> {
+    const byStatus = status ? mockEntries.filter((e) => e.status === status) : [...mockEntries];
+    const filtered = applyEntryFilters(byStatus, filters);
     return { content: filtered, page: 0, size: 50, totalElements: filtered.length, totalPages: 1 };
   },
 
@@ -660,12 +733,16 @@ export const mockApi = {
     };
   },
 
-  async getUserList(username: string, status?: WatchStatus): Promise<AnimeEntryPage> {
+  async getUserList(
+    username: string,
+    status?: WatchStatus,
+    filters?: { genre?: string; q?: string },
+  ): Promise<AnimeEntryPage> {
     if (mockBlocks.some((b) => b.username.toLowerCase() === username.toLowerCase())) {
       throw new ApiError(404, 'USER_NOT_FOUND', 'Usuario no encontrado.');
     }
     if (mockProfile.username && username.toLowerCase() === mockProfile.username.toLowerCase()) {
-      return mockApi.getMyList(status);
+      return mockApi.getMyList(status, filters);
     }
     const target = MOCK_OTHER_USERS.find((u) => u.username.toLowerCase() === username.toLowerCase());
     if (!target) {
@@ -681,7 +758,8 @@ export const mockApi = {
     }
     const includeNotes =
       target.notesVisibility === 'PUBLIC' || (target.notesVisibility === 'FRIENDS_ONLY' && areFriends);
-    const filtered = (status ? target.entries.filter((e) => e.status === status) : target.entries).map((e) => ({
+    const byStatus = status ? target.entries.filter((e) => e.status === status) : target.entries;
+    const filtered = applyEntryFilters(byStatus, filters).map((e) => ({
       ...e,
       notes: includeNotes ? e.notes : null,
     }));

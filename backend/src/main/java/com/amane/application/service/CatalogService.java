@@ -18,7 +18,9 @@ import com.amane.domain.port.out.ClockPort;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +40,26 @@ public class CatalogService implements
 
     private static final Logger log = LoggerFactory.getLogger(CatalogService.class);
     private static final int FEED_LIMIT = 20;
+    private static final List<String> STANDARD_ANILIST_GENRES = List.of(
+            "Action",
+            "Adventure",
+            "Comedy",
+            "Drama",
+            "Ecchi",
+            "Fantasy",
+            "Horror",
+            "Mahou Shoujo",
+            "Mecha",
+            "Music",
+            "Mystery",
+            "Psychological",
+            "Romance",
+            "Sci-Fi",
+            "Slice of Life",
+            "Sports",
+            "Supernatural",
+            "Thriller"
+    );
 
     private final AnimeCatalogPort animeCatalogPort;
     private final AnimeRepositoryPort animeRepositoryPort;
@@ -61,18 +83,57 @@ public class CatalogService implements
             unless = "#result.catalogDegraded()"
     )
     public AnimeSearchResult search(SearchQuery query) {
+        String trimmedQ = (query.q() == null || query.q().isBlank()) ? null : query.q().trim();
+        String trimmedGenre = (query.genre() == null || query.genre().isBlank()) ? null : query.genre().trim();
+
+        // ADR-003: protect the 25 req/min AniList budget on single-character queries by staying L2-only.
+        if (trimmedQ != null && trimmedQ.length() == 1) {
+            LocalSearchPage local = animeRepositoryPort.searchLocal(
+                    trimmedQ,
+                    query.format(),
+                    trimmedGenre,
+                    query.page(),
+                    query.size()
+            );
+            return new AnimeSearchResult(
+                    local.content(),
+                    query.page(),
+                    query.size(),
+                    local.totalElements(),
+                    local.totalPages(),
+                    false
+            );
+        }
+
         Instant now = clockPort.nowUtc();
         try {
             ExternalSearchPage externalPage = animeCatalogPort.search(
-                    query.q(),
+                    trimmedQ,
                     query.format(),
-                    query.genre(),
+                    trimmedGenre,
                     query.page(),
                     query.size()
             );
             List<Anime> synced = externalPage.items().stream()
                     .map(ext -> animeRepositoryPort.upsertFromExternal(ext, now))
                     .toList();
+            if (trimmedQ != null && synced.isEmpty()) {
+                LocalSearchPage local = animeRepositoryPort.searchLocal(
+                        trimmedQ,
+                        query.format(),
+                        trimmedGenre,
+                        query.page(),
+                        query.size()
+                );
+                return new AnimeSearchResult(
+                        local.content(),
+                        query.page(),
+                        query.size(),
+                        local.totalElements(),
+                        local.totalPages(),
+                        false
+                );
+            }
             return new AnimeSearchResult(
                     synced,
                     query.page(),
@@ -84,9 +145,9 @@ public class CatalogService implements
         } catch (RuntimeException ex) {
             log.warn("External catalog search failed, falling back to local PostgreSQL pg_trgm search: {}", ex.getMessage());
             LocalSearchPage local = animeRepositoryPort.searchLocal(
-                    query.q(),
+                    trimmedQ,
                     query.format(),
-                    query.genre(),
+                    trimmedGenre,
                     query.page(),
                     query.size()
             );
@@ -99,6 +160,35 @@ public class CatalogService implements
                     true
             );
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Anime> suggest(String query, AnimeFormat format, String genre, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String trimmedGenre = (genre == null || genre.isBlank()) ? null : genre.trim();
+        return animeRepositoryPort.suggestLocal(query.trim(), format, trimmedGenre, limit);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = "trendingSeasonCache", key = "'CATALOG_GENRES'")
+    public List<String> listAvailableGenres() {
+        Map<String, String> merged = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String canonical : STANDARD_ANILIST_GENRES) {
+            merged.putIfAbsent(canonical, canonical);
+        }
+        List<String> localGenres = animeRepositoryPort.findAllGenreNames();
+        if (localGenres != null) {
+            for (String genre : localGenres) {
+                if (genre != null && !genre.isBlank()) {
+                    merged.putIfAbsent(genre.trim(), genre.trim());
+                }
+            }
+        }
+        return merged.values().stream().toList();
     }
 
     @Override

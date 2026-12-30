@@ -2,17 +2,23 @@ package com.amane.infrastructure.adapter.out.persistence;
 
 import com.amane.domain.model.AnimeEntry;
 import com.amane.domain.model.WatchStatus;
+import com.amane.domain.policy.SearchTextNormalizer;
 import com.amane.domain.port.out.AnimeEntryRepositoryPort;
 import com.amane.domain.port.out.BayesianMetricsPort;
 import com.amane.domain.port.out.SocialRelationLookupPort;
 import com.amane.infrastructure.adapter.out.persistence.entity.AnimeEntryJpaEntity;
 import com.amane.infrastructure.adapter.out.persistence.repository.AnimeEntryJpaRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -58,12 +64,158 @@ public class TrackerPersistenceAdapter implements
 
     @Override
     public EntryPage findByUserId(UUID userId, WatchStatus status, int page, int size) {
-        PageRequest pageable = PageRequest.of(page, size);
-        Page<AnimeEntryJpaEntity> result = status == null
-                ? entryJpaRepository.findByUserIdOrderByUpdatedAtDesc(userId, pageable)
-                : entryJpaRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, status, pageable);
-        List<AnimeEntry> content = result.getContent().stream().map(this::toDomain).toList();
-        return new EntryPage(content, result.getTotalElements(), result.getTotalPages());
+        return findByUserId(userId, status, null, null, page, size);
+    }
+
+    @Override
+    public EntryPage findByUserId(
+            UUID userId,
+            WatchStatus status,
+            String genre,
+            String query,
+            int page,
+            int size
+    ) {
+        String rawGenre = (genre == null || genre.isBlank()) ? null : genre.trim();
+        String rawQuery = (query == null || query.isBlank()) ? null : query.trim();
+        if (rawGenre == null && rawQuery == null) {
+            PageRequest pageable = PageRequest.of(page, size);
+            Page<AnimeEntryJpaEntity> result = status == null
+                    ? entryJpaRepository.findByUserIdOrderByUpdatedAtDesc(userId, pageable)
+                    : entryJpaRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, status, pageable);
+            List<AnimeEntry> content = result.getContent().stream().map(this::toDomain).toList();
+            return new EntryPage(content, result.getTotalElements(), result.getTotalPages());
+        }
+        return findByUserIdWithFilters(userId, status, rawGenre, rawQuery, page, size);
+    }
+
+    @SuppressWarnings("unchecked")
+    private EntryPage findByUserIdWithFilters(
+            UUID userId,
+            WatchStatus status,
+            String rawGenre,
+            String rawQuery,
+            int page,
+            int size
+    ) {
+        List<String> tokens = rawQuery == null ? List.of() : SearchTextNormalizer.tokens(rawQuery);
+
+        StringBuilder where = new StringBuilder("""
+                 FROM anime_entries ae
+                 JOIN animes a ON a.id = ae.anime_id
+                 WHERE ae.user_id = :userId
+                """);
+        if (status != null) {
+            where.append(" AND ae.status = :status ");
+        }
+        if (rawGenre != null) {
+            where.append("""
+                     AND EXISTS (
+                        SELECT 1 FROM anime_genres ag
+                        JOIN genres g ON g.id = ag.genre_id
+                        WHERE ag.anime_id = a.id AND LOWER(g.name) = LOWER(:genre)
+                    )
+                    """);
+        }
+        if (rawQuery != null) {
+            where.append("""
+                     AND (
+                        a.canonical_title ILIKE :pattern
+                        OR BTRIM(LOWER(REGEXP_REPLACE(a.canonical_title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :normalizedPattern
+                    """);
+            if (rawQuery.length() >= 3) {
+                where.append(" OR word_similarity(:rawQuery, a.canonical_title) > 0.3 ")
+                        .append(" OR similarity(a.canonical_title, :rawQuery) > 0.2 ");
+            }
+            where.append("""
+                        OR EXISTS (
+                            SELECT 1 FROM anime_titles t
+                            WHERE t.anime_id = a.id
+                              AND (
+                                t.title ILIKE :pattern
+                                OR BTRIM(LOWER(REGEXP_REPLACE(t.title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :normalizedPattern
+                    """);
+            if (rawQuery.length() >= 3) {
+                where.append(" OR word_similarity(:rawQuery, t.title) > 0.3 ")
+                        .append(" OR similarity(t.title, :rawQuery) > 0.2 ");
+            }
+            where.append(" ) ) ");
+            if (!tokens.isEmpty()) {
+                where.append(" OR ( ");
+                for (int i = 0; i < tokens.size(); i++) {
+                    if (i > 0) {
+                        where.append(" AND ");
+                    }
+                    where.append("(BTRIM(LOWER(REGEXP_REPLACE(a.canonical_title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :tok")
+                            .append(i)
+                            .append(" OR EXISTS (SELECT 1 FROM anime_titles t")
+                            .append(i)
+                            .append(" WHERE t")
+                            .append(i)
+                            .append(".anime_id = a.id AND BTRIM(LOWER(REGEXP_REPLACE(t")
+                            .append(i)
+                            .append(".title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :tok")
+                            .append(i)
+                            .append("))");
+                }
+                where.append(" ) ");
+            }
+            where.append(" ) ");
+        }
+
+        Query countQuery = entityManager.createNativeQuery("SELECT COUNT(*) " + where);
+        Query idsQuery = entityManager.createNativeQuery(
+                "SELECT ae.id " + where + " ORDER BY ae.updated_at DESC LIMIT :limit OFFSET :offset"
+        );
+        bindEntryFilterParams(countQuery, userId, status, rawGenre, rawQuery, tokens);
+        bindEntryFilterParams(idsQuery, userId, status, rawGenre, rawQuery, tokens);
+        idsQuery.setParameter("limit", size);
+        idsQuery.setParameter("offset", page * size);
+
+        long total = ((Number) countQuery.getSingleResult()).longValue();
+        List<?> rawIds = idsQuery.getResultList();
+        List<UUID> ids = rawIds == null
+                ? List.of()
+                : rawIds.stream()
+                        .filter(UUID.class::isInstance)
+                        .map(UUID.class::cast)
+                        .toList();
+        Map<UUID, AnimeEntryJpaEntity> byId = entryJpaRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(AnimeEntryJpaEntity::getId, Function.identity()));
+        List<AnimeEntry> content = ids.stream()
+                .map(byId::get)
+                .filter(Objects::nonNull)
+                .map(this::toDomain)
+                .toList();
+        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
+        return new EntryPage(content, total, totalPages);
+    }
+
+    private void bindEntryFilterParams(
+            Query target,
+            UUID userId,
+            WatchStatus status,
+            String rawGenre,
+            String rawQuery,
+            List<String> tokens
+    ) {
+        target.setParameter("userId", userId);
+        if (status != null) {
+            target.setParameter("status", status.name());
+        }
+        if (rawGenre != null) {
+            target.setParameter("genre", rawGenre);
+        }
+        if (rawQuery != null) {
+            target.setParameter("pattern", "%" + rawQuery + "%");
+            target.setParameter("normalizedPattern", "%" + SearchTextNormalizer.normalize(rawQuery) + "%");
+            for (int i = 0; i < tokens.size(); i++) {
+                target.setParameter("tok" + i, "%" + tokens.get(i) + "%");
+            }
+            if (rawQuery.length() >= 3) {
+                target.setParameter("rawQuery", rawQuery);
+            }
+        }
     }
 
     @Override

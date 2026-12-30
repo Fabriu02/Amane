@@ -96,6 +96,7 @@ export interface AnimeSummary {
   globalScore: number | null;
   amaneScore?: number | null;
   amaneScoreCount?: number;
+  genres?: string[];
 }
 
 export interface AnimeDetail extends AnimeSummary {
@@ -129,6 +130,20 @@ export interface SeasonalFeedResponse extends CatalogFeedResponse {
 
 export interface CommunityTopResponse {
   items: AnimeSummary[];
+}
+
+export interface CatalogSuggestResponse {
+  items: AnimeSummary[];
+}
+
+export interface CatalogGenresResponse {
+  items: string[];
+}
+
+export interface AnimeListFilterParams {
+  status?: WatchStatus;
+  genre?: string;
+  q?: string;
 }
 
 export interface AnimeEntryResponse {

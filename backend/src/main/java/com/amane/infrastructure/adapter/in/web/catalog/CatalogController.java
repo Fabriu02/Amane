@@ -11,11 +11,15 @@ import com.amane.domain.port.in.catalog.SearchAnimeUseCase.SearchQuery;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.AnimeDetailResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.AnimeSearchPageResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.CatalogFeedResponse;
+import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.CatalogGenresResponse;
+import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.CatalogSuggestResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.CommunityTopResponse;
 import com.amane.infrastructure.adapter.in.web.catalog.CatalogDtos.SeasonalFeedResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,7 +51,7 @@ public class CatalogController {
 
     @GetMapping("/animes")
     public ResponseEntity<AnimeSearchPageResponse> searchAnimes(
-            @RequestParam(required = false) @Size(min = 3, max = 100) String q,
+            @RequestParam(required = false) @Size(min = 1, max = 100) String q,
             @RequestParam(required = false) AnimeFormat format,
             @RequestParam(required = false) String genre,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -73,6 +77,22 @@ public class CatalogController {
             @RequestParam(defaultValue = "POPULARITY") SeasonalSort sort
     ) {
         return ResponseEntity.ok(SeasonalFeedResponse.from(getTrendingAndSeasonalUseCase.getSeasonal(sort)));
+    }
+
+    @GetMapping("/catalog/suggest")
+    public ResponseEntity<CatalogSuggestResponse> suggestAnimes(
+            @RequestParam @NotBlank @Size(min = 1, max = 100) String q,
+            @RequestParam(required = false) AnimeFormat format,
+            @RequestParam(required = false) @Size(max = 64) String genre,
+            @RequestParam(defaultValue = "8") @Min(1) @Max(15) int limit
+    ) {
+        List<Anime> items = searchAnimeUseCase.suggest(q, format, genre, limit);
+        return ResponseEntity.ok(CatalogSuggestResponse.from(items));
+    }
+
+    @GetMapping("/catalog/genres")
+    public ResponseEntity<CatalogGenresResponse> getCatalogGenres() {
+        return ResponseEntity.ok(CatalogGenresResponse.from(searchAnimeUseCase.listAvailableGenres()));
     }
 
     @GetMapping("/catalog/top")

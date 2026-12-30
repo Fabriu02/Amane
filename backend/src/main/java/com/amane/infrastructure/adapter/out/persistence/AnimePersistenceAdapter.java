@@ -13,6 +13,7 @@ import com.amane.domain.model.ExternalIds;
 import com.amane.domain.model.RewatchMetric;
 import com.amane.domain.model.SeasonalSort;
 import com.amane.domain.model.TitleType;
+import com.amane.domain.policy.SearchTextNormalizer;
 import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.IdGeneratorPort;
 import com.amane.infrastructure.adapter.out.persistence.entity.AnimeExternalIdJpaEntity;
@@ -25,6 +26,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -110,15 +112,35 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
     @Override
     @SuppressWarnings("unchecked")
     public LocalSearchPage searchLocal(String query, AnimeFormat format, String genre, int page, int size) {
+        String rawQuery = (query == null || query.isBlank()) ? null : query.trim();
+        List<String> tokens = rawQuery == null ? List.of() : SearchTextNormalizer.tokens(rawQuery);
+
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
-        if (query != null && !query.isBlank()) {
+        if (rawQuery != null) {
+            where.append(" AND ( ");
             where.append("""
-                     AND EXISTS (
+                    a.canonical_title ILIKE :pattern
+                    OR BTRIM(LOWER(REGEXP_REPLACE(a.canonical_title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :normalizedPattern
+                    """);
+            appendTokenAndClause(where, "a.canonical_title", tokens);
+            if (rawQuery.length() >= 3) {
+                where.append(" OR word_similarity(:rawQuery, a.canonical_title) > 0.3 ")
+                        .append(" OR similarity(a.canonical_title, :rawQuery) > 0.2 ");
+            }
+            where.append("""
+                     OR EXISTS (
                         SELECT 1 FROM anime_titles t
                         WHERE t.anime_id = a.id
-                          AND (t.title ILIKE :pattern OR similarity(t.title, :rawQuery) > 0.2)
-                    )
+                          AND (
+                            t.title ILIKE :pattern
+                            OR BTRIM(LOWER(REGEXP_REPLACE(t.title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :normalizedPattern
                     """);
+            appendTokenAndClause(where, "t.title", tokens);
+            if (rawQuery.length() >= 3) {
+                where.append(" OR word_similarity(:rawQuery, t.title) > 0.3 ")
+                        .append(" OR similarity(t.title, :rawQuery) > 0.2 ");
+            }
+            where.append(" ) ) ) ");
         }
         if (format != null) {
             where.append(" AND a.format = :format ");
@@ -133,13 +155,36 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                     """);
         }
 
+        String orderBy = rawQuery == null
+                ? " ORDER BY a.global_score DESC NULLS LAST, a.canonical_title ASC "
+                : """
+                 ORDER BY
+                    CASE
+                        WHEN LOWER(a.canonical_title) LIKE :prefixLower
+                          OR EXISTS (
+                              SELECT 1 FROM anime_titles tp
+                              WHERE tp.anime_id = a.id AND LOWER(tp.title) LIKE :prefixLower
+                          )
+                        THEN 2
+                        WHEN BTRIM(LOWER(REGEXP_REPLACE(a.canonical_title, '[^[:alnum:]]+', ' ', 'g'))) LIKE :normPrefix
+                        THEN 1
+                        ELSE 0
+                    END DESC,
+                    a.global_score DESC NULLS LAST,
+                    a.canonical_title ASC
+                """;
+
         Query countQuery = entityManager.createNativeQuery("SELECT COUNT(*) FROM animes a" + where);
         Query dataQuery = entityManager.createNativeQuery(
-                "SELECT a.id FROM animes a" + where + " ORDER BY a.global_score DESC NULLS LAST, a.canonical_title ASC LIMIT :limit OFFSET :offset"
+                "SELECT a.id FROM animes a" + where + orderBy + " LIMIT :limit OFFSET :offset"
         );
 
-        bindSearchParams(countQuery, query, format, genre);
-        bindSearchParams(dataQuery, query, format, genre);
+        bindSearchParams(countQuery, rawQuery, tokens, format, genre);
+        bindSearchParams(dataQuery, rawQuery, tokens, format, genre);
+        if (rawQuery != null) {
+            dataQuery.setParameter("prefixLower", rawQuery.toLowerCase(Locale.ROOT) + "%");
+            dataQuery.setParameter("normPrefix", SearchTextNormalizer.normalize(rawQuery) + "%");
+        }
         dataQuery.setParameter("limit", size);
         dataQuery.setParameter("offset", page * size);
 
@@ -152,6 +197,42 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                 .toList();
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
         return new LocalSearchPage(content, total, totalPages);
+    }
+
+    @Override
+    public List<Anime> suggestLocal(String query, AnimeFormat format, String genre, int limit) {
+        return searchLocal(query, format, genre, 0, limit).content();
+    }
+
+    @Override
+    public List<String> findAllGenreNames() {
+        List<?> rows = entityManager.createNativeQuery("SELECT g.name FROM genres g ORDER BY g.name ASC")
+                .getResultList();
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        return rows.stream()
+                .filter(String.class::isInstance)
+                .map(String.class::cast)
+                .toList();
+    }
+
+    private void appendTokenAndClause(StringBuilder sql, String column, List<String> tokens) {
+        if (tokens.isEmpty()) {
+            return;
+        }
+        sql.append(" OR ( ");
+        for (int i = 0; i < tokens.size(); i++) {
+            if (i > 0) {
+                sql.append(" AND ");
+            }
+            sql.append("BTRIM(LOWER(REGEXP_REPLACE(")
+                    .append(column)
+                    .append(", '[^[:alnum:]]+', ' ', 'g'))) LIKE :tok")
+                    .append(i)
+                    .append(" ");
+        }
+        sql.append(" ) ");
     }
 
     @Override
@@ -424,6 +505,7 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
         List<AnimeTitle> titles = List.of();
         List<String> genres = List.of();
         List<String> studios = List.of();
+        // Genres are always hydrated so summaries expose them in search, suggestions, and lists.
         Optional<AnimeMetricsJpaEntity> metricsOpt = metricsJpaRepository.findById(animeId);
         RewatchMetric rewatchMetric = metricsOpt.map(this::toRewatchMetric).orElseGet(RewatchMetric::empty);
         AmaneScoreMetric amaneMetric = metricsOpt.map(this::toAmaneScoreMetric).orElseGet(AmaneScoreMetric::empty);
@@ -440,14 +522,20 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                     .toList();
         }
 
-        if (includeDetails) {
-            genres = entityManager.createNativeQuery("""
-                    SELECT g.name FROM genres g
-                    JOIN anime_genres ag ON ag.genre_id = g.id
-                    WHERE ag.anime_id = :animeId
-                    ORDER BY g.name ASC
-                    """).setParameter("animeId", animeId).getResultList();
+        List<?> genreRows = entityManager.createNativeQuery("""
+                SELECT g.name FROM genres g
+                JOIN anime_genres ag ON ag.genre_id = g.id
+                WHERE ag.anime_id = :animeId
+                ORDER BY g.name ASC
+                """).setParameter("animeId", animeId).getResultList();
+        if (genreRows != null && !genreRows.isEmpty()) {
+            genres = genreRows.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .toList();
+        }
 
+        if (includeDetails) {
             studios = entityManager.createNativeQuery("""
                     SELECT s.name FROM studios s
                     JOIN anime_studios ast ON ast.studio_id = s.id
@@ -515,10 +603,22 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
         return new RewatchMetric(m.getRewatchIndex(), m.getCompletedCount(), label);
     }
 
-    private void bindSearchParams(Query query, String rawQuery, AnimeFormat format, String genre) {
-        if (rawQuery != null && !rawQuery.isBlank()) {
-            query.setParameter("pattern", "%" + rawQuery.trim() + "%");
-            query.setParameter("rawQuery", rawQuery.trim());
+    private void bindSearchParams(
+            Query query,
+            String rawQuery,
+            List<String> tokens,
+            AnimeFormat format,
+            String genre
+    ) {
+        if (rawQuery != null) {
+            query.setParameter("pattern", "%" + rawQuery + "%");
+            query.setParameter("normalizedPattern", "%" + SearchTextNormalizer.normalize(rawQuery) + "%");
+            for (int i = 0; i < tokens.size(); i++) {
+                query.setParameter("tok" + i, "%" + tokens.get(i) + "%");
+            }
+            if (rawQuery.length() >= 3) {
+                query.setParameter("rawQuery", rawQuery);
+            }
         }
         if (format != null) {
             query.setParameter("format", format.name());

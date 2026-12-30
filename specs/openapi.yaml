@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Amane API
-  version: 1.1.0
+  version: 1.2.0
   summary: API REST de Amane (Anime Tracker & Discovery)
   description: >-
     Contrato API-First de Amane (v1). Cumple con requirements.md v1.0-final (43 RN-xxx),
@@ -183,10 +183,10 @@ paths:
         - name: q
           in: query
           required: false
-          description: Texto de búsqueda (mínimo 3 caracteres cuando se informa)
+          description: Texto de búsqueda flexible multi-título (desde 1 carácter)
           schema:
             type: string
-            minLength: 3
+            minLength: 1
             maxLength: 100
         - name: format
           in: query
@@ -302,6 +302,68 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
 
+  /catalog/suggest:
+    get:
+      tags: [Catalog & News]
+      operationId: suggestAnimes
+      summary: Autocompletado instantáneo L2-First de títulos a medida que el usuario escribe (F-TRK-001, ADR-003)
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Texto parcial ingresado en vivo (mínimo 1 carácter)
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: format
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnimeFormat'
+        - name: genre
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 15
+            default: 8
+      responses:
+        '200':
+          description: Sugerencias rápidas ordenadas por relevancia sobre caché L2 multi-título
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSuggestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /catalog/genres:
+    get:
+      tags: [Catalog & News]
+      operationId: getCatalogGenres
+      summary: Obtener listado canónico de géneros temáticos disponibles para filtrado (F-TRK-001)
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista ordenada de géneros canónicos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogGenresResponse'
+
   /me/news/sequels:
     get:
       tags: [Catalog & News]
@@ -329,13 +391,28 @@ paths:
     get:
       tags: [Tracker]
       operationId: getMyAnimeList
-      summary: Listar animes del usuario autenticado (con filtro por estado y paginación)
+      summary: Listar animes del usuario autenticado (con filtro por estado, género, texto y paginación — F-TRK-001)
       parameters:
         - name: status
           in: query
           required: false
           schema:
             $ref: '#/components/schemas/WatchStatus'
+        - name: genre
+          in: query
+          required: false
+          description: Género canónico a filtrar en la lista personal (case-insensitive)
+          schema:
+            type: string
+            maxLength: 64
+        - name: q
+          in: query
+          required: false
+          description: Texto libre para filtrar títulos dentro de la lista personal
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
@@ -527,7 +604,7 @@ paths:
     get:
       tags: [Tracker]
       operationId: getUserAnimeList
-      summary: Consultar lista pública o de amigo respetando privacidad y bloqueos (F-TRK-006, RN-024..025, RN-031)
+      summary: Consultar lista pública o de amigo respetando privacidad y bloqueos (F-TRK-001, F-TRK-006, RN-024..025, RN-031)
       parameters:
         - $ref: '#/components/parameters/UsernamePath'
         - name: status
@@ -535,6 +612,21 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/WatchStatus'
+        - name: genre
+          in: query
+          required: false
+          description: Género canónico a filtrar dentro de la lista consultada
+          schema:
+            type: string
+            maxLength: 64
+        - name: q
+          in: query
+          required: false
+          description: Texto libre para filtrar títulos dentro de la lista consultada
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
@@ -1286,6 +1378,11 @@ components:
         amaneScoreCount:
           type: integer
           default: 0
+        genres:
+          type: array
+          description: Géneros temáticos canónicos asociados a la obra (F-TRK-001)
+          items:
+            type: string
 
     AmaneScoreMetric:
       type: object
@@ -1306,6 +1403,24 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AnimeSummary'
+
+    CatalogSuggestResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeSummary'
+
+    CatalogGenresResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: string
 
     RewatchMetric:
       type: object
