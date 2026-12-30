@@ -7,7 +7,9 @@ import com.amane.domain.model.AnimeSeason;
 import com.amane.domain.model.ExternalAnimeData;
 import com.amane.domain.model.SeasonalSort;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +21,25 @@ public interface AnimeRepositoryPort {
     Optional<Anime> findById(UUID id);
 
     Optional<Anime> findByExternalId(String provider, String externalId);
+
+    /**
+     * Batch L2 lookup returning a map keyed by external ID for all known links of a provider
+     * (F-IMP-001, ADR-011).
+     */
+    Map<String, Anime> findByExternalIds(String provider, Collection<String> externalIds);
+
+    /**
+     * Creates (idempotently) a local UNLINKED catalog stub linked to a MAL ID when the work is
+     * missing from the external catalog or external resolution is degraded (ADR-002, ADR-011).
+     */
+    Anime createUnlinkedMalStub(
+            String malId,
+            String canonicalTitle,
+            AnimeFormat format,
+            Integer totalEpisodes,
+            AiringStatus airingStatus,
+            Instant createdAt
+    );
 
     /**
      * Resolves dual identity (ANILIST then MAL), assigns UUIDv7 on insert, and upserts metadata,

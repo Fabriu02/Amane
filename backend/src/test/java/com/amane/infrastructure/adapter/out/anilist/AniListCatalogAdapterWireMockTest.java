@@ -26,8 +26,12 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -253,5 +257,81 @@ class AniListCatalogAdapterWireMockTest {
         assertThat(result.get().canonicalTitle()).isEqualTo("Steins;Gate");
         assertThat(result.get().startDate()).isNull(); // partial date -> null (ADR-004)
         assertThat(List.of("Sci-Fi", "Thriller")).isEqualTo(result.get().genres());
+    }
+
+    @Test
+    void fetchByMalIdsIgnoresEmptyAndNonNumericInputsWithoutHttpCalls() {
+        assertThat(adapter.fetchByMalIds(null)).isEmpty();
+        assertThat(adapter.fetchByMalIds(List.of())).isEmpty();
+        assertThat(adapter.fetchByMalIds(List.of("abc", "-3", "0", "  "))).isEmpty();
+
+        wireMock.verify(0, postRequestedFor(urlEqualTo("/")));
+    }
+
+    @Test
+    void fetchByMalIdsSplits120IdsIntoThreeBatchesOfAtMost50AndMapsMedia() throws Exception {
+        wireMock.stubFor(post(urlEqualTo("/"))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {
+                                  "data": {
+                                    "Page": {
+                                      "media": [
+                                        {
+                                          "id": 9253,
+                                          "idMal": 9253,
+                                          "isAdult": false,
+                                          "format": "TV",
+                                          "status": "FINISHED",
+                                          "episodes": 24,
+                                          "duration": 24,
+                                          "season": "SPRING",
+                                          "seasonYear": 2011,
+                                          "startDate": { "year": 2011, "month": 4, "day": null },
+                                          "averageScore": 89,
+                                          "title": { "romaji": "Steins;Gate" },
+                                          "genres": ["Sci-Fi"],
+                                          "studios": { "edges": [] },
+                                          "relations": { "edges": [] }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                                """)));
+
+        List<String> ids = new ArrayList<>();
+        for (int i = 1; i <= 120; i++) {
+            ids.add(String.valueOf(i));
+        }
+        ids.add("1"); // duplicated ID must be deduplicated
+        ids.add("not-a-number");
+
+        List<ExternalAnimeData> result = adapter.fetchByMalIds(ids);
+
+        assertThat(result).isNotEmpty();
+        assertThat(result.getFirst().canonicalTitle()).isEqualTo("Steins;Gate");
+        assertThat(result.getFirst().malId()).isEqualTo("9253");
+
+        List<com.github.tomakehurst.wiremock.verification.LoggedRequest> requests =
+                wireMock.getAllServeEvents().stream().map(event -> event.getRequest()).toList();
+        assertThat(requests).hasSize(3);
+
+        ObjectMapper mapper = new ObjectMapper();
+        List<Integer> batchSizes = new ArrayList<>();
+        Set<Integer> requestedIds = new LinkedHashSet<>();
+        for (var request : requests) {
+            JsonNode body = mapper.readTree(request.getBodyAsString());
+            assertThat(body.path("query").asText()).contains("idMal_in");
+            JsonNode malIds = body.path("variables").path("malIds");
+            batchSizes.add(malIds.size());
+            for (JsonNode idNode : malIds) {
+                requestedIds.add(idNode.asInt());
+            }
+        }
+        assertThat(batchSizes).containsExactlyInAnyOrder(50, 50, 20);
+        assertThat(requestedIds).hasSize(120);
     }
 }

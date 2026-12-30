@@ -3,8 +3,10 @@ package com.amane.infrastructure.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +34,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -249,5 +252,99 @@ class AnimePersistenceAdapterTest {
         assertThat(backfilledMovie.getTotalEpisodes()).isEqualTo(1);
         assertThat(backfilledMovie.getSeasonYear()).isEqualTo((short) 2014);
         assertThat(backfilledMovie.getLastSyncedAt()).isEqualTo(Instant.EPOCH);
+    }
+
+    @Test
+    void findByExternalIdsReturnsEmptyForEmptyInputAndHydratesMatchedLinks() {
+        assertThat(adapter.findByExternalIds("MAL", null)).isEmpty();
+        assertThat(adapter.findByExternalIds("MAL", List.of())).isEmpty();
+        verify(externalIdJpaRepository, never()).findByProviderAndExternalIdIn(anyString(), any());
+
+        when(externalIdJpaRepository.findByProviderAndExternalIdIn("MAL", List.of("99"))).thenReturn(List.of());
+        assertThat(adapter.findByExternalIds("MAL", List.of("99"))).isEmpty();
+
+        UUID id1 = UUID.randomUUID();
+        UUID id2 = UUID.randomUUID();
+        AnimeJpaEntity e1 = new AnimeJpaEntity(
+                id1, "Anime One", AnimeFormat.TV, 12, 24, AiringStatus.FINISHED,
+                null, null, null, null, null, CatalogStatus.LINKED, NOW
+        );
+        AnimeJpaEntity e2 = new AnimeJpaEntity(
+                id2, "Anime Two", AnimeFormat.MOVIE, 1, 90, AiringStatus.FINISHED,
+                null, null, null, null, null, CatalogStatus.UNLINKED, NOW
+        );
+        when(externalIdJpaRepository.findByProviderAndExternalIdIn("MAL", List.of("11", "22")))
+                .thenReturn(List.of(
+                        new AnimeExternalIdJpaEntity(UUID.randomUUID(), id1, "MAL", "11", NOW),
+                        new AnimeExternalIdJpaEntity(UUID.randomUUID(), id2, "MAL", "22", NOW)
+                ));
+        when(animeJpaRepository.findAllById(any())).thenReturn(List.of(e1, e2));
+        when(externalIdJpaRepository.findByAnimeId(id1))
+                .thenReturn(List.of(new AnimeExternalIdJpaEntity(UUID.randomUUID(), id1, "MAL", "11", NOW)));
+        when(externalIdJpaRepository.findByAnimeId(id2))
+                .thenReturn(List.of(new AnimeExternalIdJpaEntity(UUID.randomUUID(), id2, "MAL", "22", NOW)));
+        when(metricsJpaRepository.findById(any())).thenReturn(Optional.empty());
+
+        Query query = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter(anyString(), any())).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of());
+
+        Map<String, Anime> result = adapter.findByExternalIds("MAL", List.of("11", "22"));
+
+        assertThat(result).containsOnlyKeys("11", "22");
+        assertThat(result.get("11").canonicalTitle()).isEqualTo("Anime One");
+        assertThat(result.get("11").externalIds().malId()).isEqualTo("11");
+        assertThat(result.get("22").catalogStatus()).isEqualTo(CatalogStatus.UNLINKED);
+        assertThat(result.get("22").externalIds().malId()).isEqualTo("22");
+    }
+
+    @Test
+    void createUnlinkedMalStubReusesExistingMalLinkAndPersistsNewUnlinkedStub() {
+        UUID existingId = UUID.randomUUID();
+        AnimeJpaEntity existing = new AnimeJpaEntity(
+                existingId, "Already There", AnimeFormat.TV, 12, 24, AiringStatus.FINISHED,
+                null, null, null, null, null, CatalogStatus.LINKED, NOW
+        );
+        when(externalIdJpaRepository.findByProviderAndExternalId("MAL", "500"))
+                .thenReturn(Optional.of(new AnimeExternalIdJpaEntity(
+                        UUID.randomUUID(), existingId, "MAL", "500", NOW
+                )));
+        when(animeJpaRepository.findById(existingId)).thenReturn(Optional.of(existing));
+        when(externalIdJpaRepository.findByAnimeId(existingId))
+                .thenReturn(List.of(new AnimeExternalIdJpaEntity(UUID.randomUUID(), existingId, "MAL", "500", NOW)));
+        when(metricsJpaRepository.findById(existingId)).thenReturn(Optional.empty());
+
+        Query query = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter(anyString(), any())).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of());
+
+        Anime reused = adapter.createUnlinkedMalStub(
+                "500", "Ignored", AnimeFormat.MOVIE, 1, AiringStatus.FINISHED, NOW
+        );
+        assertThat(reused.id()).isEqualTo(existingId);
+        assertThat(reused.canonicalTitle()).isEqualTo("Already There");
+        verify(animeJpaRepository, never()).save(any());
+
+        when(externalIdJpaRepository.findByProviderAndExternalId("MAL", "999")).thenReturn(Optional.empty());
+        when(externalIdJpaRepository.findByAnimeId(any())).thenReturn(List.of());
+        when(metricsJpaRepository.findById(any())).thenReturn(Optional.empty());
+
+        Anime stub = adapter.createUnlinkedMalStub(
+                "999", "  Brand New Stub  ", AnimeFormat.MOVIE, 1, AiringStatus.FINISHED, NOW
+        );
+
+        assertThat(stub.catalogStatus()).isEqualTo(CatalogStatus.UNLINKED);
+        assertThat(stub.canonicalTitle()).isEqualTo("Brand New Stub");
+        assertThat(stub.totalEpisodes()).isEqualTo(1);
+        ArgumentCaptor<AnimeJpaEntity> savedCaptor = ArgumentCaptor.forClass(AnimeJpaEntity.class);
+        verify(animeJpaRepository).save(savedCaptor.capture());
+        AnimeJpaEntity saved = savedCaptor.getValue();
+        assertThat(saved.getCatalogStatus()).isEqualTo(CatalogStatus.UNLINKED);
+        assertThat(saved.getCanonicalTitle()).isEqualTo("Brand New Stub");
+        assertThat(saved.getLastSyncedAt()).isEqualTo(NOW);
+        // At least one native insert for the MAL external id and one for the ROMAJI title
+        verify(entityManager, atLeast(2)).createNativeQuery(anyString());
     }
 }

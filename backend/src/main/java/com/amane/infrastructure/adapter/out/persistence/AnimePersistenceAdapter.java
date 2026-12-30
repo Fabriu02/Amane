@@ -25,11 +25,17 @@ import com.amane.infrastructure.adapter.out.persistence.repository.AnimeMetricsJ
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * PostgreSQL 3FN persistence adapter for Amane's L2 anime catalog (ADR-002, ADR-003, ADR-005).
@@ -75,6 +81,89 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
     }
 
     @Override
+    public Map<String, Anime> findByExternalIds(String provider, Collection<String> externalIds) {
+        if (externalIds == null || externalIds.isEmpty()) {
+            return Map.of();
+        }
+        List<AnimeExternalIdJpaEntity> links =
+                externalIdJpaRepository.findByProviderAndExternalIdIn(provider, externalIds);
+        if (links == null || links.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> animeIds = links.stream()
+                .map(AnimeExternalIdJpaEntity::getAnimeId)
+                .collect(Collectors.toSet());
+        Map<UUID, AnimeJpaEntity> entitiesById = new LinkedHashMap<>();
+        for (AnimeJpaEntity entity : animeJpaRepository.findAllById(animeIds)) {
+            entitiesById.put(entity.getId(), entity);
+        }
+        Map<UUID, Anime> hydratedById = new LinkedHashMap<>();
+        for (AnimeJpaEntity entity : entitiesById.values()) {
+            hydratedById.put(entity.getId(), hydrateAnime(entity, false));
+        }
+        Map<String, Anime> result = new LinkedHashMap<>();
+        for (AnimeExternalIdJpaEntity link : links) {
+            Anime anime = hydratedById.get(link.getAnimeId());
+            if (anime != null) {
+                result.put(link.getExternalId(), anime);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public Anime createUnlinkedMalStub(
+            String malId,
+            String canonicalTitle,
+            AnimeFormat format,
+            Integer totalEpisodes,
+            AiringStatus airingStatus,
+            Instant createdAt
+    ) {
+        Optional<AnimeExternalIdJpaEntity> existingLink =
+                externalIdJpaRepository.findByProviderAndExternalId(PROVIDER_MAL, malId);
+        if (existingLink.isPresent()) {
+            Optional<AnimeJpaEntity> existingAnime = animeJpaRepository.findById(existingLink.get().getAnimeId());
+            if (existingAnime.isPresent()) {
+                return hydrateAnime(existingAnime.get(), false);
+            }
+        }
+
+        UUID animeId = idGeneratorPort.nextId();
+        String title = (canonicalTitle == null || canonicalTitle.isBlank())
+                ? "MAL #" + malId
+                : canonicalTitle.trim();
+        AnimeFormat effectiveFormat = format == null ? AnimeFormat.TV : format;
+        Integer effectiveEpisodes = (totalEpisodes != null && totalEpisodes > 0) ? totalEpisodes : null;
+        AiringStatus effectiveAiringStatus = airingStatus != null
+                ? airingStatus
+                : (effectiveEpisodes != null ? AiringStatus.FINISHED : AiringStatus.AIRING);
+
+        AnimeJpaEntity entity = new AnimeJpaEntity(
+                animeId,
+                truncate(title, 255),
+                effectiveFormat,
+                effectiveEpisodes,
+                null,
+                effectiveAiringStatus,
+                null,
+                null,
+                null,
+                null,
+                null,
+                CatalogStatus.UNLINKED,
+                createdAt
+        );
+        animeJpaRepository.save(entity);
+        animeJpaRepository.flush();
+        upsertExternalId(animeId, PROVIDER_MAL, malId, createdAt);
+        upsertTitles(animeId, List.of(new AnimeTitle(truncate(title, 300), TitleType.ROMAJI, null)));
+        return hydrateAnime(entity, false);
+    }
+
+    @Override
+    @Transactional
     public Anime upsertFromExternal(ExternalAnimeData data, Instant syncedAt) {
         UUID animeId = resolveAnimeId(data.anilistId(), data.malId());
         Short seasonYear = data.seasonYear() == null ? null : data.seasonYear().shortValue();
@@ -95,6 +184,7 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
                 syncedAt
         );
         animeJpaRepository.save(entity);
+        animeJpaRepository.flush();
 
         upsertExternalId(animeId, PROVIDER_ANILIST, data.anilistId(), syncedAt);
         if (data.malId() != null && !data.malId().isBlank()) {

@@ -3,6 +3,7 @@ package com.amane.infrastructure.adapter.in.web.exception;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -27,7 +28,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartFile;
 
 class GlobalExceptionHandlerTest {
 
@@ -107,6 +112,32 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail", not(containsString("SELECT * FROM users"))));
     }
 
+    @Test
+    void mapsInvalidRequestAndTypeMismatchTo400() throws Exception {
+        mockMvc.perform(get("/test/invalid-request"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_EXPORT_FORMAT"));
+
+        mockMvc.perform(get("/test/type-mismatch").param("page", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void mapsMissingMultipartPartTo400AndUploadTooLargeTo422() throws Exception {
+        mockMvc.perform(multipart("/test/multipart"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(get("/test/upload-too-large"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("IMPORT_FILE_TOO_LARGE"));
+    }
+
     @RestController
     static class TestErrorController {
 
@@ -143,6 +174,26 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/unexpected")
         void unexpected() {
             throw new IllegalStateException("SQL error: SELECT * FROM users failed");
+        }
+
+        @GetMapping("/test/invalid-request")
+        void invalidRequest() {
+            throw new InvalidRequestException("INVALID_EXPORT_FORMAT", "Unsupported export format");
+        }
+
+        @GetMapping("/test/type-mismatch")
+        void typeMismatch(@RequestParam int page) {
+            // parameter binding trigger
+        }
+
+        @PostMapping(value = "/test/multipart", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        void multipart(@RequestPart("file") MultipartFile file) {
+            // multipart part resolution trigger
+        }
+
+        @GetMapping("/test/upload-too-large")
+        void uploadTooLarge() {
+            throw new MaxUploadSizeExceededException(5 * 1024 * 1024);
         }
     }
 

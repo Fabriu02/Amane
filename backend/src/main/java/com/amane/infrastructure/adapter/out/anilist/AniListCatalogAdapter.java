@@ -19,10 +19,13 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -112,6 +115,18 @@ public class AniListCatalogAdapter implements AnimeCatalogPort {
               }
             }
             """;
+
+    private static final String BY_MAL_IDS_QUERY = """
+            query ($malIds: [Int], $formats: [MediaFormat], $perPage: Int) {
+              Page(page: 1, perPage: $perPage) {
+                media(idMal_in: $malIds, type: ANIME, isAdult: false, format_in: $formats) {
+                  """ + MEDIA_FIELDS + """
+                }
+              }
+            }
+            """;
+
+    private static final int MAL_ID_BATCH_SIZE = 50;
 
     private static final String TRENDING_QUERY = """
             query ($formats: [MediaFormat], $perPage: Int) {
@@ -229,6 +244,45 @@ public class AniListCatalogAdapter implements AnimeCatalogPort {
         }
         JsonNode data = executeGraphQl(BY_ID_QUERY, Map.of("id", numericId));
         return mapper.mapMedia(data.path("Media"));
+    }
+
+    @Override
+    public List<ExternalAnimeData> fetchByMalIds(Collection<String> malIds) {
+        if (malIds == null || malIds.isEmpty()) {
+            return List.of();
+        }
+        Set<Integer> normalizedIds = new LinkedHashSet<>();
+        for (String raw : malIds) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            try {
+                int parsed = Integer.parseInt(raw.trim());
+                if (parsed > 0) {
+                    normalizedIds.add(parsed);
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore non-numeric MAL IDs (ADR-011)
+            }
+        }
+        if (normalizedIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<Integer> ids = new ArrayList<>(normalizedIds);
+        List<ExternalAnimeData> result = new ArrayList<>();
+        for (int start = 0; start < ids.size(); start += MAL_ID_BATCH_SIZE) {
+            int end = Math.min(start + MAL_ID_BATCH_SIZE, ids.size());
+            List<Integer> batch = ids.subList(start, end);
+            Map<String, Object> variables = Map.of(
+                    "malIds", List.copyOf(batch),
+                    "formats", ALL_CANONICAL_FORMATS,
+                    "perPage", MAL_ID_BATCH_SIZE
+            );
+            JsonNode data = executeGraphQl(BY_MAL_IDS_QUERY, variables);
+            result.addAll(mapMediaList(data.path("Page").path("media")));
+        }
+        return result;
     }
 
     @Override

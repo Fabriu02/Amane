@@ -29,7 +29,7 @@
 
 ## Bloque 2 — Backend: Importación y Exportación MyAnimeList XML/GZIP/JSON (`ADR-011`, `F-IMP-001..002`)
 
-- [ ] **T-034 — Resolución en lote `fetchByMalIds` en AniList y parser seguro MAL (XML / `.xml.gz` / JSON):**
+- [x] **T-034 — Resolución en lote `fetchByMalIds` en AniList y parser seguro MAL (XML / `.xml.gz` / JSON):**
   - **Requisitos / Invariantes:** `F-IMP-001`, `ADR-002`, `ADR-003`, `ADR-011`.
   - **Alcance:**
     - Extender `AnimeCatalogPort` con `List<ExternalAnimeData> fetchByMalIds(Collection<String> malIds)` e implementarlo en `AniListCatalogAdapter` usando lotes GraphQL `Page(perPage: 50) { media(idMal_in: $malIds, type: ANIME, isAdult: false) }` bajo el mismo `RateLimiter` (25 req/min) y `Resilience4j`.
@@ -37,7 +37,7 @@
   - **Criterio `Given / When / Then`:**
     - *Given* un archivo `.xml.gz` de MAL con 120 obras nuevas, *When* se parsea y consulta el catálogo, *Then* resuelve las obras en 3 lotes GraphQL `idMal_in` (≤ 50 IDs c/u) y rechaza cualquier intento de entidad externa XML (XXE).
 
-- [ ] **T-035 — Casos de uso y endpoints de importación (`MalImportReport`) y exportación (`mal-xml` / `mal-json`):**
+- [x] **T-035 — Casos de uso y endpoints de importación (`MalImportReport`) y exportación (`mal-xml` / `mal-json`):**
   - **Requisitos / Invariantes:** `F-IMP-001..002`, `RN-001..004`, `RN-011..012`, `RN-035`, `RN-039..042`, `ADR-002`, `ADR-009`, `ADR-011`.
   - **Alcance:**
     - Implementar `ImportMalListUseCase` y `ExportMalListUseCase` + endpoints `POST /api/v1/me/list/import/mal` y `GET /api/v1/me/list/export?format=mal-xml|mal-json`.
