@@ -12,10 +12,16 @@ import type {
   CatalogSuggestResponse,
   CommunityTopResponse,
   CurrentUserProfile,
+  DiscordLinkStatusResponse,
+  DiscordLinkTokenResponse,
   DiscoveryResponse,
+  ExportedMalListFile,
   FriendshipFilter,
   FriendshipPage,
   FriendshipResponse,
+  ImportConflictPolicy,
+  MalExportFormat,
+  MalImportReport,
   NotificationPage,
   NotificationPreferences,
   ProblemDetail,
@@ -65,10 +71,27 @@ export function setAccessToken(token: string | null): void {
   else sessionStorage.removeItem(ACCESS_TOKEN_KEY);
 }
 
+async function buildApiError(res: Response): Promise<ApiError> {
+  let problem: ProblemDetail | null = null;
+  try {
+    problem = (await res.json()) as ProblemDetail;
+  } catch {
+    // non-JSON error
+  }
+  const retryAfterHeader = res.headers.get('Retry-After');
+  const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+  return new ApiError(
+    res.status,
+    problem?.errorCode || 'HTTP_ERROR',
+    problem?.detail || `Error HTTP ${res.status}`,
+    retryAfter,
+  );
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getAccessToken();
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has('Content-Type')) {
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   if (!headers.has('Accept-Language')) {
@@ -84,23 +107,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!res.ok) {
-    let problem: ProblemDetail | null = null;
-    try {
-      problem = (await res.json()) as ProblemDetail;
-    } catch {
-      // non-JSON error
-    }
-    const retryAfterHeader = res.headers.get('Retry-After');
-    const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
-    throw new ApiError(
-      res.status,
-      problem?.errorCode || 'HTTP_ERROR',
-      problem?.detail || `Error HTTP ${res.status}`,
-      retryAfter,
-    );
+    throw await buildApiError(res);
   }
 
   return (await res.json()) as T;
+}
+
+function extractFilenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
+  if (!match) return null;
+  const raw = decodeURIComponent(match[1]).trim();
+  return raw.length > 0 ? raw : null;
 }
 
 export const api = {
@@ -336,4 +354,45 @@ export const api = {
           method: 'PUT',
           body: JSON.stringify(prefs),
         }),
+
+  getDiscordLinkStatus: () =>
+    isMockMode()
+      ? mockApi.getDiscordLinkStatus()
+      : request<DiscordLinkStatusResponse>('/me/discord-link'),
+
+  generateDiscordLinkToken: () =>
+    isMockMode()
+      ? mockApi.generateDiscordLinkToken()
+      : request<DiscordLinkTokenResponse>('/me/discord-link/token', { method: 'POST' }),
+
+  unlinkDiscordAccount: () =>
+    isMockMode()
+      ? mockApi.unlinkDiscordAccount()
+      : request<void>('/me/discord-link', { method: 'DELETE' }),
+
+  importMalAnimeList: (file: File | Blob, onConflict: ImportConflictPolicy = 'SKIP') => {
+    if (isMockMode()) return mockApi.importMalAnimeList(file, onConflict);
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('onConflict', onConflict);
+    return request<MalImportReport>('/me/list/import/mal', { method: 'POST', body: formData });
+  },
+
+  exportMyAnimeList: async (format: MalExportFormat = 'mal-xml'): Promise<ExportedMalListFile> => {
+    if (isMockMode()) return mockApi.exportMyAnimeList(format);
+    const headers = new Headers();
+    headers.set('Accept-Language', getCurrentUiLang());
+    const token = getAccessToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const res = await fetch(`${API_BASE}/me/list/export?format=${encodeURIComponent(format)}`, { headers });
+    if (!res.ok) {
+      throw await buildApiError(res);
+    }
+    const content = await res.text();
+    const fallbackFilename = format === 'mal-xml' ? 'amane-animelist.xml' : 'amane-animelist.json';
+    const fallbackContentType = format === 'mal-xml' ? 'application/xml' : 'application/json';
+    const filename = extractFilenameFromDisposition(res.headers.get('Content-Disposition')) ?? fallbackFilename;
+    const contentType = res.headers.get('Content-Type') || fallbackContentType;
+    return { filename, contentType, content };
+  },
 };

@@ -14,13 +14,24 @@ import type {
   CatalogSuggestResponse,
   CommunityTopResponse,
   CurrentUserProfile,
+  DiscordLinkStatusResponse,
+  DiscordLinkTokenResponse,
   DiscoveryResponse,
+  ExportedMalListFile,
+  ExternalIds,
   FriendshipFilter,
   FriendshipPage,
   FriendshipResponse,
+  ImportConflictPolicy,
+  MalExportFormat,
+  MalImportAdjustment,
+  MalImportReport,
+  MalImportRowError,
   NotificationItem,
   NotificationPage,
   NotificationPreferences,
+  PortableAnimeListItem,
+  PortableAnimeListExport,
   ProgressMode,
   PublicUserProfile,
   RecommendationDirection,
@@ -292,6 +303,22 @@ let mockEntries: AnimeEntryResponse[] = [
   },
 ];
 
+const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_DECOMPRESSED_BYTES = 15 * 1024 * 1024;
+const MAX_IMPORT_ENTRIES = 2500;
+
+let mockCatalogStubs: AnimeDetail[] = [];
+let mockStubSequence = 1;
+let mockImportEntrySequence = 1;
+
+let discordLinkState: DiscordLinkStatusResponse = {
+  linked: false,
+  discordUserId: null,
+  linkedAt: null,
+};
+let discordActiveToken: { code: string; expiresAtMs: number } | null = null;
+let discordOnlyIdentity = false;
+
 let mockFriendships: Array<FriendshipResponse & { direction?: 'INCOMING' | 'OUTGOING' }> = [
   {
     id: 'fr-1',
@@ -528,6 +555,724 @@ function applyEntryFilters(
   return list;
 }
 
+const DISCORD_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DISCORD_CODE_PATTERN = /^AMN-[A-Z0-9]{6,10}$/;
+const DISCORD_SNOWFLAKE_PATTERN = /^[0-9]{17,20}$/;
+
+function generateDiscordLinkCode(): string {
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += DISCORD_CODE_ALPHABET[Math.floor(Math.random() * DISCORD_CODE_ALPHABET.length)];
+  }
+  return `AMN-${suffix}`;
+}
+
+export function setMockOnlyDiscordIdentity(onlyDiscord: boolean): void {
+  discordOnlyIdentity = onlyDiscord;
+}
+
+export async function redeemMockDiscordLinkToken(
+  code: string,
+  discordUserId: string,
+): Promise<{ userId: string; username: string; discordUserId: string; linkedAt: string }> {
+  const normalizedCode = (code ?? '').trim().toUpperCase();
+  if (!DISCORD_CODE_PATTERN.test(normalizedCode)) {
+    throw new ApiError(422, 'INVALID_OR_EXPIRED_LINK_CODE', 'The Discord link code is invalid, expired, or already used.');
+  }
+  const normalizedDiscordId = (discordUserId ?? '').trim();
+  if (!DISCORD_SNOWFLAKE_PATTERN.test(normalizedDiscordId)) {
+    throw new ApiError(422, 'INVALID_DISCORD_USER_ID', 'Discord user ID must be a numeric snowflake between 17 and 20 digits.');
+  }
+  if (
+    !discordActiveToken ||
+    discordActiveToken.code !== normalizedCode ||
+    discordActiveToken.expiresAtMs < Date.now()
+  ) {
+    throw new ApiError(422, 'INVALID_OR_EXPIRED_LINK_CODE', 'The Discord link code is invalid, expired, or already used.');
+  }
+  const linkedAt = nowIso();
+  discordActiveToken = null;
+  discordLinkState = { linked: true, discordUserId: normalizedDiscordId, linkedAt };
+  return {
+    userId: mockProfile.id,
+    username: mockProfile.username ?? '',
+    discordUserId: normalizedDiscordId,
+    linkedAt,
+  };
+}
+
+function allMockAnimeDetails(): AnimeDetail[] {
+  return [...MOCK_ANIMES, ...mockCatalogStubs];
+}
+
+function findMockAnimeById(animeId: string): AnimeDetail | undefined {
+  return allMockAnimeDetails().find((anime) => anime.id === animeId);
+}
+
+function findMockAnimeByMalId(malId: string): AnimeDetail | undefined {
+  return allMockAnimeDetails().find((anime) => anime.externalIds.malId === malId);
+}
+
+function nextMockStubId(): string {
+  const suffix = mockStubSequence.toString(16).padStart(12, '0');
+  mockStubSequence++;
+  return `01950000-0000-7000-8000-${suffix}`;
+}
+
+function normalizeMockMalId(raw?: string | null): string | null {
+  if (raw == null) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  return Number.parseInt(trimmed, 10) > 0 ? trimmed : null;
+}
+
+function parseMockInt(raw: string | null | undefined): number | null {
+  if (raw == null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^-?\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function stringOrNull(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === 'string') return parseMockInt(value);
+  return null;
+}
+
+function firstNonEmptyValue(...values: Array<string | null>): string | null {
+  for (const value of values) {
+    if (value != null && value.length > 0) return value;
+  }
+  return null;
+}
+
+function decodeMockXmlEntities(value: string): string {
+  return value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&amp;/g, '&');
+}
+
+function extractMockXmlTagText(block: string, tag: string): string | null {
+  const regex = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  const match = regex.exec(block);
+  if (!match) return null;
+  const raw = match[1];
+  const cdataParts = Array.from(raw.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)).map((item) => item[1]);
+  const text = cdataParts.length > 0 ? cdataParts.join('') : decodeMockXmlEntities(raw.replace(/<[^>]+>/g, ''));
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+interface RawMockMalImportRow {
+  rowNumber: number;
+  animeId?: string | null;
+  malId?: string | null;
+  anilistId?: string | null;
+  title?: string | null;
+  format?: string | null;
+  totalEpisodes?: number | null;
+  rawStatus?: string | null;
+  watchedEpisodes?: number | null;
+  score?: number | null;
+  rewatchCount?: number | null;
+  notes?: string | null;
+  parseError?: string | null;
+}
+
+function parseMockMalXml(xml: string): RawMockMalImportRow[] {
+  if (/<!(?:DOCTYPE|ENTITY)\b/i.test(xml)) {
+    throw new ApiError(400, 'INVALID_IMPORT_FORMAT', 'Invalid or unsafe XML/JSON import file.');
+  }
+  if (!/<myanimelist\b[^>]*>/i.test(xml) || !/<\/myanimelist>/i.test(xml)) {
+    throw new ApiError(400, 'INVALID_IMPORT_FORMAT', 'Expected <myanimelist> root element.');
+  }
+  const blocks = Array.from(xml.matchAll(/<anime\b[^>]*>([\s\S]*?)<\/anime>/gi)).map((match) => match[1]);
+  if (blocks.length > MAX_IMPORT_ENTRIES) {
+    throw new ApiError(422, 'IMPORT_LIMIT_EXCEEDED', 'Import payload exceeds the maximum of 2500 entries.');
+  }
+  return blocks.map((block, index) => ({
+    rowNumber: index + 1,
+    malId: extractMockXmlTagText(block, 'series_animedb_id'),
+    title: extractMockXmlTagText(block, 'series_title'),
+    format: extractMockXmlTagText(block, 'series_type'),
+    totalEpisodes: parseMockInt(extractMockXmlTagText(block, 'series_episodes')),
+    rawStatus: extractMockXmlTagText(block, 'my_status'),
+    watchedEpisodes: parseMockInt(extractMockXmlTagText(block, 'my_watched_episodes')),
+    score: parseMockInt(extractMockXmlTagText(block, 'my_score')),
+    rewatchCount: parseMockInt(extractMockXmlTagText(block, 'my_times_watched')),
+    notes: extractMockXmlTagText(block, 'my_comments'),
+  }));
+}
+
+function parseMockMalJson(text: string): { rows: RawMockMalImportRow[]; errors: MalImportRowError[] } {
+  let root: unknown;
+  try {
+    root = JSON.parse(text) as unknown;
+  } catch {
+    throw new ApiError(400, 'INVALID_IMPORT_FORMAT', 'Invalid or unsafe XML/JSON import file.');
+  }
+  let array: unknown[];
+  if (Array.isArray(root)) {
+    array = root;
+  } else if (root !== null && typeof root === 'object') {
+    const obj = root as Record<string, unknown>;
+    if (Array.isArray(obj.items)) {
+      array = obj.items;
+    } else if (Array.isArray(obj.list)) {
+      array = obj.list;
+    } else {
+      throw new ApiError(
+        400,
+        'INVALID_IMPORT_FORMAT',
+        'Unsupported import file format. Expected MAL XML, XML.GZ, or portable JSON.',
+      );
+    }
+  } else {
+    throw new ApiError(
+      400,
+      'INVALID_IMPORT_FORMAT',
+      'Unsupported import file format. Expected MAL XML, XML.GZ, or portable JSON.',
+    );
+  }
+  if (array.length > MAX_IMPORT_ENTRIES) {
+    throw new ApiError(422, 'IMPORT_LIMIT_EXCEEDED', 'Import payload exceeds the maximum of 2500 entries.');
+  }
+
+  const rows: RawMockMalImportRow[] = [];
+  const errors: MalImportRowError[] = [];
+  array.forEach((element, index) => {
+    const rowNumber = index + 1;
+    if (element === null || typeof element !== 'object' || Array.isArray(element)) {
+      errors.push({ rowNumber, malId: null, title: null, reason: 'Import row must be a JSON object.' });
+      return;
+    }
+    const obj = element as Record<string, unknown>;
+    const externalIds =
+      obj.externalIds !== null && typeof obj.externalIds === 'object'
+        ? (obj.externalIds as Record<string, unknown>)
+        : {};
+    rows.push({
+      rowNumber,
+      animeId: stringOrNull(obj.animeId),
+      malId: firstNonEmptyValue(stringOrNull(externalIds.malId), stringOrNull(obj.malId)),
+      anilistId: firstNonEmptyValue(stringOrNull(externalIds.anilistId), stringOrNull(obj.anilistId)),
+      title: firstNonEmptyValue(stringOrNull(obj.canonicalTitle), stringOrNull(obj.title)),
+      format: stringOrNull(obj.format),
+      totalEpisodes: numberOrNull(obj.totalEpisodes),
+      rawStatus: stringOrNull(obj.status),
+      watchedEpisodes: numberOrNull(obj.episodesWatched),
+      score: numberOrNull(obj.score),
+      rewatchCount: numberOrNull(obj.rewatchCount),
+      notes: stringOrNull(obj.notes),
+    });
+  });
+  return { rows, errors };
+}
+
+function mapMockWatchStatus(raw?: string | null): WatchStatus | null {
+  if (raw == null || !raw.trim()) return null;
+  const normalized = raw.trim().toLowerCase().replace(/_/g, '-').replace(/\s+/g, ' ');
+  switch (normalized) {
+    case 'watching':
+    case '1':
+      return 'WATCHING';
+    case 'completed':
+    case '2':
+      return 'COMPLETED';
+    case 'on-hold':
+    case 'on hold':
+    case '3':
+      return 'ON_HOLD';
+    case 'dropped':
+    case '4':
+      return 'DROPPED';
+    case 'plan to watch':
+    case 'planning':
+    case '6':
+      return 'PLANNING';
+    default:
+      return null;
+  }
+}
+
+function parseMockAnimeFormat(raw?: string | null): AnimeFormat {
+  if (raw == null || !raw.trim()) return 'TV';
+  switch (raw.trim().toLowerCase()) {
+    case 'movie':
+    case 'film':
+      return 'MOVIE';
+    case 'ova':
+      return 'OVA';
+    case 'ona':
+      return 'ONA';
+    case 'special':
+    case 'tv special':
+      return 'SPECIAL';
+    default:
+      return 'TV';
+  }
+}
+
+function formatToMal(format: AnimeFormat): string {
+  switch (format) {
+    case 'MOVIE':
+      return 'Movie';
+    case 'OVA':
+      return 'OVA';
+    case 'ONA':
+      return 'ONA';
+    case 'SPECIAL':
+      return 'Special';
+    default:
+      return 'TV';
+  }
+}
+
+function statusToMal(status: WatchStatus): string {
+  switch (status) {
+    case 'WATCHING':
+      return 'Watching';
+    case 'COMPLETED':
+      return 'Completed';
+    case 'ON_HOLD':
+      return 'On-Hold';
+    case 'DROPPED':
+      return 'Dropped';
+    default:
+      return 'Plan to Watch';
+  }
+}
+
+function escapeMockXmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function mockCdata(value: string): string {
+  return `<![CDATA[${value.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
+}
+
+function serializeMockMalXml(username: string, items: PortableAnimeListItem[]): string {
+  let watching = 0;
+  let completed = 0;
+  let onHold = 0;
+  let dropped = 0;
+  let planning = 0;
+  for (const item of items) {
+    if (item.status === 'WATCHING') watching++;
+    else if (item.status === 'COMPLETED') completed++;
+    else if (item.status === 'ON_HOLD') onHold++;
+    else if (item.status === 'DROPPED') dropped++;
+    else if (item.status === 'PLANNING') planning++;
+  }
+
+  const lines: string[] = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+  lines.push('<myanimelist>');
+  lines.push('  <myinfo>');
+  lines.push(`    <user_name>${escapeMockXmlText(username)}</user_name>`);
+  lines.push('    <user_export_type>1</user_export_type>');
+  lines.push(`    <user_total_anime>${items.length}</user_total_anime>`);
+  lines.push(`    <user_total_watching>${watching}</user_total_watching>`);
+  lines.push(`    <user_total_completed>${completed}</user_total_completed>`);
+  lines.push(`    <user_total_onhold>${onHold}</user_total_onhold>`);
+  lines.push(`    <user_total_dropped>${dropped}</user_total_dropped>`);
+  lines.push(`    <user_total_plantowatch>${planning}</user_total_plantowatch>`);
+  lines.push('  </myinfo>');
+
+  for (const item of items) {
+    const rawMalId = item.externalIds?.malId ?? null;
+    const numericMalId = rawMalId && /^\d+$/.test(rawMalId) ? rawMalId : '0';
+    lines.push('  <anime>');
+    lines.push(`    <series_animedb_id>${numericMalId}</series_animedb_id>`);
+    lines.push(`    <series_title>${mockCdata(item.canonicalTitle)}</series_title>`);
+    lines.push(`    <series_type>${formatToMal(item.format)}</series_type>`);
+    lines.push(`    <series_episodes>${item.totalEpisodes ?? 0}</series_episodes>`);
+    lines.push(`    <my_watched_episodes>${item.episodesWatched}</my_watched_episodes>`);
+    lines.push(`    <my_score>${item.score ?? 0}</my_score>`);
+    lines.push(`    <my_status>${statusToMal(item.status)}</my_status>`);
+    lines.push(`    <my_times_watched>${item.rewatchCount}</my_times_watched>`);
+    lines.push(`    <my_comments>${mockCdata(item.notes ?? '')}</my_comments>`);
+    lines.push('    <update_on_import>1</update_on_import>');
+    lines.push('  </anime>');
+  }
+  lines.push('</myanimelist>');
+  return `${lines.join('\n')}\n`;
+}
+
+function buildMockPortableItems(): PortableAnimeListItem[] {
+  const items: PortableAnimeListItem[] = mockEntries.map((entry) => {
+    const detail = findMockAnimeById(entry.anime.id);
+    const externalIds: ExternalIds = detail?.externalIds ?? { anilistId: null, malId: null };
+    return {
+      animeId: entry.anime.id,
+      canonicalTitle: entry.anime.canonicalTitle,
+      format: entry.anime.format,
+      totalEpisodes: entry.anime.totalEpisodes,
+      externalIds,
+      status: entry.status,
+      episodesWatched: entry.episodesWatched,
+      rewatchCount: entry.rewatchCount,
+      score: entry.score,
+      notes: entry.notes,
+      updatedAt: entry.updatedAt,
+    };
+  });
+  return items.sort((a, b) => {
+    const byDate = b.updatedAt.localeCompare(a.updatedAt);
+    if (byDate !== 0) return byDate;
+    return a.canonicalTitle.localeCompare(b.canonicalTitle, undefined, { sensitivity: 'base' });
+  });
+}
+
+function isMockGzipPayload(filename: string, rawBytes: Uint8Array): boolean {
+  const magic = rawBytes.length >= 2 && rawBytes[0] === 0x1f && rawBytes[1] === 0x8b;
+  const gzExtension = filename.toLowerCase().endsWith('.gz');
+  return magic || gzExtension;
+}
+
+async function inflateMockGzipBytes(rawBytes: Uint8Array): Promise<Uint8Array> {
+  try {
+    const stream = new Blob([rawBytes as unknown as BlobPart])
+      .stream()
+      .pipeThrough(new DecompressionStream('gzip'));
+    const buffer = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buffer);
+  } catch {
+    throw new ApiError(400, 'INVALID_IMPORT_FORMAT', 'Invalid or unreadable GZIP import file.');
+  }
+}
+
+async function runMockMalImport(file: File | Blob, onConflict: ImportConflictPolicy): Promise<MalImportReport> {
+  const filename = typeof (file as File).name === 'string' ? (file as File).name : '';
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  if (rawBytes.length === 0) {
+    throw new ApiError(422, 'EMPTY_IMPORT_FILE', 'Uploaded import file is empty.');
+  }
+  if (rawBytes.length > MAX_IMPORT_FILE_BYTES) {
+    throw new ApiError(422, 'IMPORT_FILE_TOO_LARGE', 'Import file exceeds the 5 MB maximum size.');
+  }
+  const payloadBytes = isMockGzipPayload(filename, rawBytes) ? await inflateMockGzipBytes(rawBytes) : rawBytes;
+  if (payloadBytes.length > MAX_IMPORT_DECOMPRESSED_BYTES) {
+    throw new ApiError(
+      422,
+      'IMPORT_DECOMPRESSED_LIMIT_EXCEEDED',
+      'Decompressed GZIP payload exceeds the 15 MB safety limit.',
+    );
+  }
+
+  const text = new TextDecoder('utf-8').decode(payloadBytes).replace(/^\uFEFF/, '');
+  const firstChar = text.trimStart().charAt(0);
+  let rows: RawMockMalImportRow[];
+  const errors: MalImportRowError[] = [];
+
+  if (firstChar === '{' || firstChar === '[') {
+    const parsed = parseMockMalJson(text);
+    rows = parsed.rows;
+    errors.push(...parsed.errors);
+  } else if (firstChar === '<') {
+    rows = parseMockMalXml(text);
+  } else {
+    throw new ApiError(
+      400,
+      'INVALID_IMPORT_FORMAT',
+      'Unsupported import file format. Expected MAL XML, XML.GZ, or portable JSON.',
+    );
+  }
+
+  const policy: ImportConflictPolicy = onConflict ?? 'SKIP';
+  const existingByAnimeId = new Map<string, AnimeEntryResponse>();
+  for (const entry of mockEntries) {
+    existingByAnimeId.set(entry.anime.id, entry);
+  }
+
+  const adjustments: MalImportAdjustment[] = [];
+  let imported = 0;
+  let updated = 0;
+  let skippedExisting = 0;
+  let adjustedByDomainRules = 0;
+  let unlinkedStubsCreated = 0;
+
+  for (const row of rows) {
+    if (row.parseError) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        malId: row.malId ?? null,
+        title: row.title ?? null,
+        reason: row.parseError,
+      });
+      continue;
+    }
+
+    const normalizedMalId = normalizeMockMalId(row.malId);
+    let anime = normalizedMalId ? findMockAnimeByMalId(normalizedMalId) : undefined;
+    if (!anime && row.animeId) {
+      anime = findMockAnimeById(row.animeId);
+    }
+    if (!anime && row.anilistId) {
+      anime = allMockAnimeDetails().find((item) => item.externalIds.anilistId === row.anilistId);
+    }
+    if (!anime && normalizedMalId == null && row.title) {
+      const lowered = row.title.toLowerCase();
+      anime = allMockAnimeDetails().find((item) => item.canonicalTitle.toLowerCase() === lowered);
+    }
+
+    if (!anime) {
+      if (normalizedMalId == null) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          malId: row.malId ?? null,
+          title: row.title ?? null,
+          reason: 'Missing or invalid MAL identifier.',
+        });
+        continue;
+      }
+      if (!row.title || !row.title.trim()) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          malId: row.malId ?? null,
+          title: row.title ?? null,
+          reason: 'Missing title required to create an UNLINKED local stub.',
+        });
+        continue;
+      }
+      const totalEpisodes = row.totalEpisodes != null && row.totalEpisodes > 0 ? row.totalEpisodes : null;
+      const stub: AnimeDetail = {
+        id: nextMockStubId(),
+        canonicalTitle: row.title.trim(),
+        englishTitle: null,
+        format: parseMockAnimeFormat(row.format),
+        totalEpisodes,
+        durationMinutes: null,
+        airingStatus: totalEpisodes !== null ? 'FINISHED' : 'AIRING',
+        season: null,
+        seasonYear: null,
+        startDate: null,
+        coverImageUrl: null,
+        globalScore: null,
+        amaneScore: null,
+        amaneScoreCount: 0,
+        genres: [],
+        studios: [],
+        externalIds: { anilistId: row.anilistId ?? null, malId: normalizedMalId },
+        rewatchMetric: { rewatchIndex: null, completedCount: 0, confidenceLabel: null },
+        sequels: [],
+      };
+      mockCatalogStubs.push(stub);
+      unlinkedStubsCreated++;
+      anime = stub;
+    }
+
+    const initialStatus = mapMockWatchStatus(row.rawStatus);
+    if (!initialStatus) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        malId: row.malId ?? null,
+        title: row.title ?? null,
+        reason: `Unknown or missing MAL status: ${row.rawStatus ?? ''}`,
+      });
+      continue;
+    }
+
+    const rawScore = row.score ?? null;
+    if (rawScore != null && (rawScore < 0 || rawScore > 10)) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        malId: row.malId ?? null,
+        title: row.title ?? null,
+        reason: 'Score must be between 0 and 10.',
+      });
+      continue;
+    }
+    const score = rawScore == null || rawScore === 0 ? null : rawScore;
+
+    const existing = existingByAnimeId.get(anime.id);
+    if (existing && policy === 'SKIP') {
+      skippedExisting++;
+      continue;
+    }
+
+    const title = anime.canonicalTitle;
+    const reportedMalId = normalizedMalId ?? row.malId ?? null;
+    const rowAdjustments: MalImportAdjustment[] = [];
+    let mappedStatus: WatchStatus = initialStatus;
+
+    if (mappedStatus === 'COMPLETED' && (anime.airingStatus !== 'FINISHED' || anime.totalEpisodes === null)) {
+      mappedStatus = 'WATCHING';
+      rowAdjustments.push({
+        malId: reportedMalId,
+        title,
+        ruleCode: 'RN-040',
+        detail: 'Adjusted status from COMPLETED to WATCHING because the anime is not FINISHED or lacks confirmed totalEpisodes.',
+      });
+    }
+
+    let episodes = row.watchedEpisodes == null ? 0 : row.watchedEpisodes;
+    if (episodes < 0) {
+      episodes = 0;
+      rowAdjustments.push({
+        malId: reportedMalId,
+        title,
+        ruleCode: 'RN-002',
+        detail: 'Normalized negative watched episodes to 0.',
+      });
+    }
+    if (anime.totalEpisodes !== null && episodes > anime.totalEpisodes) {
+      episodes = anime.totalEpisodes;
+      rowAdjustments.push({
+        malId: reportedMalId,
+        title,
+        ruleCode: 'RN-002',
+        detail: `Clamped watched episodes to totalEpisodes (${anime.totalEpisodes}).`,
+      });
+    }
+
+    if (mappedStatus === 'COMPLETED') {
+      const completedEpisodes = anime.totalEpisodes === null ? episodes : anime.totalEpisodes;
+      if (episodes !== completedEpisodes) {
+        episodes = completedEpisodes;
+        rowAdjustments.push({
+          malId: reportedMalId,
+          title,
+          ruleCode: 'RN-042',
+          detail: 'Aligned watched episodes to totalEpisodes for COMPLETED entry.',
+        });
+      }
+    } else if (
+      anime.airingStatus === 'FINISHED' &&
+      anime.totalEpisodes !== null &&
+      episodes === anime.totalEpisodes
+    ) {
+      mappedStatus = 'COMPLETED';
+      rowAdjustments.push({
+        malId: reportedMalId,
+        title,
+        ruleCode: 'RN-003',
+        detail: 'Transitioned status to COMPLETED because watched episodes reached totalEpisodes.',
+      });
+    }
+
+    let rewatches = row.rewatchCount == null ? 0 : Math.max(0, row.rewatchCount);
+    if (anime.airingStatus !== 'FINISHED' || anime.totalEpisodes === null) {
+      if (rewatches > 0) {
+        rewatches = 0;
+        rowAdjustments.push({
+          malId: reportedMalId,
+          title,
+          ruleCode: 'RN-035',
+          detail: 'Reset rewatch count to 0 because the anime is not FINISHED or lacks confirmed totalEpisodes.',
+        });
+      }
+    }
+
+    let notes = row.notes ?? null;
+    if (notes != null) {
+      if (notes.trim().length === 0) {
+        notes = null;
+      } else if (notes.length > 500) {
+        notes = notes.slice(0, 500);
+        rowAdjustments.push({
+          malId: reportedMalId,
+          title,
+          ruleCode: 'RN-025',
+          detail: 'Truncated personal notes to 500 characters.',
+        });
+      }
+    }
+
+    if (rowAdjustments.length > 0) {
+      adjustedByDomainRules++;
+      adjustments.push(...rowAdjustments);
+    }
+
+    if (existing) {
+      const saved: AnimeEntryResponse = {
+        ...existing,
+        status: mappedStatus,
+        episodesWatched: episodes,
+        rewatchCount: rewatches,
+        rewatchActive: false,
+        score,
+        notes,
+        updatedAt: nowIso(),
+      };
+      mockEntries = mockEntries.map((entry) => (entry.anime.id === existing.anime.id ? saved : entry));
+      existingByAnimeId.set(anime.id, saved);
+      updated++;
+    } else {
+      const created: AnimeEntryResponse = {
+        id: `entry-import-${Date.now()}-${mockImportEntrySequence++}`,
+        anime,
+        status: mappedStatus,
+        episodesWatched: episodes,
+        rewatchCount: rewatches,
+        rewatchActive: false,
+        score,
+        notes,
+        updatedAt: nowIso(),
+      };
+      mockEntries = [created, ...mockEntries];
+      existingByAnimeId.set(anime.id, created);
+      imported++;
+    }
+  }
+
+  return {
+    totalProcessed: rows.length,
+    imported,
+    updated,
+    skippedExisting,
+    adjustedByDomainRules,
+    unlinkedStubsCreated,
+    adjustments,
+    errors,
+  };
+}
+
+async function runMockMalExport(format: MalExportFormat): Promise<ExportedMalListFile> {
+  const items = buildMockPortableItems();
+  const payload: PortableAnimeListExport = {
+    exportedAt: nowIso(),
+    username: mockProfile.username ?? 'usuario',
+    totalEntries: items.length,
+    items,
+  };
+  if (format === 'mal-json') {
+    return {
+      filename: 'amane-animelist.json',
+      contentType: 'application/json',
+      content: JSON.stringify(payload, null, 2),
+    };
+  }
+  return {
+    filename: 'amane-animelist.xml',
+    contentType: 'application/xml',
+    content: serializeMockMalXml(payload.username, items),
+  };
+}
+
 export const mockApi = {
   async getMe(): Promise<CurrentUserProfile> {
     return { ...mockProfile };
@@ -577,7 +1322,7 @@ export const mockApi = {
       profile: { ...mockProfile },
       notificationPreferences: { ...mockPrefs },
       list: mockEntries.map((e) => {
-        const detail = MOCK_ANIMES.find((a) => a.id === e.anime.id);
+        const detail = findMockAnimeById(e.anime.id);
         return {
           animeId: e.anime.id,
           canonicalTitle: e.anime.canonicalTitle,
@@ -594,7 +1339,7 @@ export const mockApi = {
   },
 
   async searchAnimes(params: { q?: string; format?: AnimeFormat; genre?: string }): Promise<AnimeSearchPage> {
-    let list = [...MOCK_ANIMES];
+    let list = allMockAnimeDetails();
     if (params.genre && params.genre.trim().length > 0) {
       const targetGenre = params.genre.trim().toLowerCase();
       list = list.filter((a) => a.genres.some((g) => g.toLowerCase() === targetGenre));
@@ -639,7 +1384,7 @@ export const mockApi = {
   }): Promise<CatalogSuggestResponse> {
     const trimmed = params.q.trim();
     if (!trimmed) return { items: [] };
-    let list = [...MOCK_ANIMES];
+    let list = allMockAnimeDetails();
     if (params.format) {
       list = list.filter((a) => a.format === params.format);
     }
@@ -665,7 +1410,7 @@ export const mockApi = {
   },
 
   async getAnimeById(animeId: string): Promise<AnimeDetail> {
-    const found = MOCK_ANIMES.find((a) => a.id === animeId);
+    const found = findMockAnimeById(animeId);
     if (!found) throw new ApiError(404, 'ANIME_NOT_FOUND', 'Anime no encontrado.');
     return found;
   },
@@ -1066,5 +1811,40 @@ export const mockApi = {
   async updateNotificationPreferences(prefs: NotificationPreferences): Promise<NotificationPreferences> {
     mockPrefs = { ...prefs };
     return { ...mockPrefs };
+  },
+
+  async getDiscordLinkStatus(): Promise<DiscordLinkStatusResponse> {
+    return { ...discordLinkState };
+  },
+
+  async generateDiscordLinkToken(): Promise<DiscordLinkTokenResponse> {
+    const ttlSeconds = 600;
+    const now = Date.now();
+    let code = generateDiscordLinkCode();
+    while (discordActiveToken?.code === code) {
+      code = generateDiscordLinkCode();
+    }
+    const expiresAtMs = now + ttlSeconds * 1000;
+    discordActiveToken = { code, expiresAtMs };
+    return { code, expiresAt: new Date(expiresAtMs).toISOString(), ttlSeconds };
+  },
+
+  async unlinkDiscordAccount(): Promise<void> {
+    if (!discordLinkState.linked) {
+      throw new ApiError(404, 'DISCORD_LINK_NOT_FOUND', 'No Discord account is linked to this profile.');
+    }
+    if (discordOnlyIdentity) {
+      throw new ApiError(422, 'CANNOT_UNLINK_LAST_IDENTITY', 'Cannot unlink Discord because it is your only sign-in method.');
+    }
+    discordLinkState = { linked: false, discordUserId: null, linkedAt: null };
+    discordActiveToken = null;
+  },
+
+  async importMalAnimeList(file: File | Blob, onConflict: ImportConflictPolicy = 'SKIP'): Promise<MalImportReport> {
+    return runMockMalImport(file, onConflict);
+  },
+
+  async exportMyAnimeList(format: MalExportFormat = 'mal-xml'): Promise<ExportedMalListFile> {
+    return runMockMalExport(format);
   },
 };

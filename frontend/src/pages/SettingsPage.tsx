@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { ArrowRightLeft, Copy, Download, Unlink } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
-import type { Visibility } from '../api/types';
+import type { DiscordLinkTokenResponse, Visibility } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { MalTransferModal } from '../components/MalTransferModal';
+import { useI18n } from '../i18n/I18nContext';
 import {
   Breadcrumb,
   Button,
@@ -55,6 +57,7 @@ const NOTES_VISIBILITY_OPTIONS: Array<RadioOption<Visibility>> = [
 export function SettingsPage() {
   const { user, refreshUser } = useAuth();
   const { notify } = useToast();
+  const { lang, t } = useI18n();
 
   const [bio, setBio] = useState(user?.bio ?? '');
   const [listVisibility, setListVisibility] = useState<Visibility>(user?.listVisibility ?? 'PUBLIC');
@@ -65,6 +68,21 @@ export function SettingsPage() {
   const [confirmUsername, setConfirmUsername] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const [linkToken, setLinkToken] = useState<DiscordLinkTokenResponse | null>(null);
+  const [generatingToken, setGeneratingToken] = useState(false);
+  const [showUnlinkModal, setShowUnlinkModal] = useState(false);
+  const [unlinkingDiscord, setUnlinkingDiscord] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+
+  const {
+    data: discordStatus,
+    isLoading: loadingDiscordStatus,
+    refetch: refetchDiscordStatus,
+  } = useQuery({
+    queryKey: ['discord-link-status'],
+    queryFn: () => api.getDiscordLinkStatus(),
+  });
 
   const { data: prefs, refetch: refetchPrefs } = useQuery({
     queryKey: ['notification-preferences'],
@@ -159,6 +177,59 @@ export function SettingsPage() {
     }
   }
 
+  function formatDateTime(iso: string | null | undefined): string {
+    if (!iso) return '—';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    return date.toLocaleString(lang === 'en' ? 'en-US' : 'es-AR', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  }
+
+  async function handleGenerateDiscordToken() {
+    setGeneratingToken(true);
+    try {
+      const token = await api.generateDiscordLinkToken();
+      setLinkToken(token);
+      notify(t.discordGenerateSuccess, 'success');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : t.discordGenerateError, 'error');
+    } finally {
+      setGeneratingToken(false);
+    }
+  }
+
+  async function handleCopyDiscordCommand() {
+    if (!linkToken) return;
+    const command = `/vincular codigo:${linkToken.code}`;
+    try {
+      if (!navigator.clipboard) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(command);
+      notify(t.discordCopied, 'success');
+    } catch {
+      notify(t.discordCopyError, 'error');
+    }
+  }
+
+  async function confirmUnlinkDiscord() {
+    setUnlinkingDiscord(true);
+    try {
+      await api.unlinkDiscordAccount();
+      setShowUnlinkModal(false);
+      setLinkToken(null);
+      await refetchDiscordStatus();
+      notify(t.discordUnlinkSuccess, 'success');
+    } catch (err: unknown) {
+      setShowUnlinkModal(false);
+      notify(err instanceof Error ? err.message : t.discordUnlinkError, 'error');
+    } finally {
+      setUnlinkingDiscord(false);
+    }
+  }
+
   const usernameMatches = Boolean(user?.username) && confirmUsername === user?.username;
 
   return (
@@ -244,6 +315,113 @@ export function SettingsPage() {
           </div>
         </section>
 
+        <section className="space-y-4 py-8">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold text-white">{t.discordTitle}</h2>
+              <p className="mt-0.5 text-xs text-zinc-400">{t.discordSubtitle}</p>
+            </div>
+            {discordStatus && (
+              <span
+                className={[
+                  'inline-flex items-center rounded-[3px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider',
+                  discordStatus.linked
+                    ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
+                    : 'border-zinc-700 bg-zinc-900 text-zinc-300',
+                ].join(' ')}
+              >
+                {discordStatus.linked ? t.discordLinkedBadge : t.discordNotLinkedBadge}
+              </span>
+            )}
+          </div>
+
+          {loadingDiscordStatus ? (
+            <p className="font-mono text-[11px] text-zinc-400">{t.loading}</p>
+          ) : discordStatus?.linked ? (
+            <div className="space-y-4 rounded-[6px] border border-zinc-800 bg-[#111114] p-4">
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                    {t.discordIdLabel}
+                  </dt>
+                  <dd className="mt-1 font-mono text-xs text-white">{discordStatus.discordUserId ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                    {t.discordLinkedAtLabel}
+                  </dt>
+                  <dd className="mt-1 text-xs text-zinc-200">{formatDateTime(discordStatus.linkedAt)}</dd>
+                </div>
+              </dl>
+              <p className="text-[11px] text-zinc-400">{t.discordIdentityGuardNote}</p>
+              <div className="flex justify-end">
+                <Button
+                  variant="secondary"
+                  tone="danger"
+                  leftIcon={<Unlink className="h-3.5 w-3.5" />}
+                  onClick={() => setShowUnlinkModal(true)}
+                >
+                  {t.discordUnlinkButton}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 rounded-[6px] border border-zinc-800 bg-[#111114] p-4">
+              <p className="text-xs text-zinc-300">{t.discordNotLinkedDescription}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  loading={generatingToken}
+                  loadingText={t.discordGenerating}
+                  onClick={() => void handleGenerateDiscordToken()}
+                >
+                  {linkToken ? t.discordRegenerateButton : t.discordGenerateButton}
+                </Button>
+              </div>
+
+              {linkToken && (
+                <div className="space-y-3 rounded-[6px] border border-[#E11D48]/50 bg-[#111114] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                        {t.discordCodeTitle}
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.18em] text-white">
+                        {linkToken.code}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[11px] text-zinc-400">{t.discordCodeExpiry}</p>
+                      <p className="mt-1 font-mono text-[10px] text-zinc-500">
+                        {t.discordCodeExpiresAt} {formatDateTime(linkToken.expiresAt)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                      {t.discordCommandLabel}
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <code className="flex-1 overflow-x-auto rounded-[4px] border border-zinc-800 bg-[#09090B] px-3 py-2 font-mono text-xs text-zinc-100">
+                        /vincular codigo:{linkToken.code}
+                      </code>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<Copy className="h-3.5 w-3.5" />}
+                        onClick={() => void handleCopyDiscordCommand()}
+                      >
+                        {t.discordCopyCommand}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
         <section className="flex flex-col justify-between gap-4 py-8 sm:flex-row sm:items-center">
           <div>
             <h2 className="font-display text-base font-bold text-white">Descargar copia de tus datos</h2>
@@ -251,15 +429,24 @@ export function SettingsPage() {
               Exportá tu perfil, calificaciones, progreso y notas en un archivo JSON portable.
             </p>
           </div>
-          <Button
-            variant="secondary"
-            loading={exporting}
-            loadingText="Generando..."
-            leftIcon={<Download className="h-3.5 w-3.5" />}
-            onClick={() => void handleExportJson()}
-          >
-            Descargar JSON
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" />}
+              onClick={() => setTransferOpen(true)}
+            >
+              {t.malTransferSettingsAction}
+            </Button>
+            <Button
+              variant="secondary"
+              loading={exporting}
+              loadingText="Generando..."
+              leftIcon={<Download className="h-3.5 w-3.5" />}
+              onClick={() => void handleExportJson()}
+            >
+              Descargar JSON
+            </Button>
+          </div>
         </section>
 
         <section className="space-y-4 py-8">
@@ -301,6 +488,19 @@ export function SettingsPage() {
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={() => void confirmDeleteAccount()}
       />
+
+      <ConfirmModal
+        open={showUnlinkModal}
+        title={t.discordUnlinkConfirmTitle}
+        description={t.discordUnlinkConfirmDescription}
+        confirmLabel={t.discordUnlinkConfirmLabel}
+        cancelLabel={t.cancel}
+        loading={unlinkingDiscord}
+        onCancel={() => setShowUnlinkModal(false)}
+        onConfirm={() => void confirmUnlinkDiscord()}
+      />
+
+      <MalTransferModal open={transferOpen} onClose={() => setTransferOpen(false)} />
     </div>
   );
 }

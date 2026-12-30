@@ -50,7 +50,7 @@
 
 ## Bloque 3 — Frontend Web V2.0: UI de Vinculación Discord y Migración MAL (`F-BOT-001`, `F-IMP-001..002`)
 
-- [ ] **T-036 — Integración Web de Vinculación Discord e Importación/Exportación MAL (`ES/EN`):**
+- [x] **T-036 — Integración Web de Vinculación Discord e Importación/Exportación MAL (`ES/EN`):**
   - **Requisitos / Invariantes:** `F-BOT-001`, `F-IMP-001..002`, `ADR-009`, `ADR-010`, `ADR-011`.
   - **Alcance (`Amane/frontend/`):**
     - Añadir métodos tipados en `src/api/client.ts` y paridad completa en `src/api/mockApi.ts` (`getDiscordLinkStatus`, `generateDiscordLinkToken`, `unlinkDiscordAccount`, `importMalAnimeList`, `exportMyAnimeList`).

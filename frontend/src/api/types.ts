@@ -265,3 +265,70 @@ export interface UserDataExport {
     updatedAt: string;
   }>;
 }
+
+export type ImportConflictPolicy = 'SKIP' | 'OVERWRITE';
+export type MalExportFormat = 'mal-xml' | 'mal-json';
+
+export interface DiscordLinkStatusResponse {
+  linked: boolean;
+  discordUserId?: string | null;
+  linkedAt?: string | null;
+}
+
+export interface DiscordLinkTokenResponse {
+  code: string;
+  expiresAt: string;
+  ttlSeconds: number;
+}
+
+export interface MalImportAdjustment {
+  malId?: string | null;
+  title: string;
+  ruleCode: string;
+  detail: string;
+}
+
+export interface MalImportRowError {
+  rowNumber: number;
+  malId?: string | null;
+  title?: string | null;
+  reason: string;
+}
+
+export interface MalImportReport {
+  totalProcessed: number;
+  imported: number;
+  updated: number;
+  skippedExisting: number;
+  adjustedByDomainRules: number;
+  unlinkedStubsCreated: number;
+  adjustments: MalImportAdjustment[];
+  errors: MalImportRowError[];
+}
+
+export interface PortableAnimeListItem {
+  animeId: string;
+  canonicalTitle: string;
+  format: AnimeFormat;
+  totalEpisodes?: number | null;
+  externalIds: ExternalIds;
+  status: WatchStatus;
+  episodesWatched: number;
+  rewatchCount: number;
+  score?: number | null;
+  notes?: string | null;
+  updatedAt: string;
+}
+
+export interface PortableAnimeListExport {
+  exportedAt: string;
+  username: string;
+  totalEntries: number;
+  items: PortableAnimeListItem[];
+}
+
+export interface ExportedMalListFile {
+  filename: string;
+  contentType: string;
+  content: string;
+}

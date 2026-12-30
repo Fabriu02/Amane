@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus, RotateCcw, Search, StickyNote, Trash2, X, XCircle } from 'lucide-react';
+import { ArrowRightLeft, Minus, Plus, RotateCcw, Search, StickyNote, Trash2, X, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { AnimeEntryResponse, WatchStatus } from '../api/types';
 import { CoverImage } from '../components/CoverImage';
+import { MalTransferModal } from '../components/MalTransferModal';
 import { ListRowSkeleton } from '../components/Skeletons';
 import {
   Button,
@@ -151,6 +152,7 @@ export function MyListPage() {
   const [noteDraft, setNoteDraft] = useState('');
   const [busyAnimeId, setBusyAnimeId] = useState<string | null>(null);
   const [entryToDelete, setEntryToDelete] = useState<AnimeEntryResponse | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
 
   const trimmedListQuery = rawListQuery.trim();
 
@@ -274,12 +276,21 @@ export function MyListPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">Seguimiento personal</p>
           <h1 className="mt-1 font-display text-2xl font-bold text-white">Mi Lista</h1>
         </div>
-        <Link
-          to="/"
-          className="inline-flex min-h-10 items-center rounded-[4px] border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
-        >
-          + Explorar catálogo
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            leftIcon={<ArrowRightLeft className="h-3.5 w-3.5" />}
+            onClick={() => setTransferOpen(true)}
+          >
+            {t.malTransferOpen}
+          </Button>
+          <Link
+            to="/"
+            className="inline-flex min-h-10 items-center rounded-[4px] border border-zinc-700 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900"
+          >
+            + Explorar catálogo
+          </Link>
+        </div>
       </div>
 
       <Tabs label="Filtrar obras por estado" value={tab} options={FILTER_TABS} onChange={setTab} />
@@ -645,6 +656,8 @@ export function MyListPage() {
           setEntryToDelete(null);
         }}
       />
+
+      <MalTransferModal open={transferOpen} onClose={() => setTransferOpen(false)} />
     </div>
   );
 }
