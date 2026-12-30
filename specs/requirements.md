@@ -1,8 +1,8 @@
 # requirements.md — Amane (Anime Tracker & Discovery)
 
-> **Versión:** 1.0-final  
+> **Versión:** 2.0-final  
 > **Metodología:** Spec-Driven Development (SDD) — Nivel 1: Spec First  
-> **Estado:** CERRADO Y APROBADO (Fase 0 de Especificación Completada al 100% — Cero TBDs)  
+> **Estado:** CERRADO Y APROBADO (Fases 0 a 5 — Ecosistema V1.0 + V2.0 Completo — Cero TBDs)  
 
 ---
 
@@ -620,28 +620,135 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
 
 ---
 
+### Módulo: Portabilidad e Interoperabilidad de Listas (IMP — Ecosistema V2.0)
+
+#### F-IMP-001: Importación de lista compatible con MyAnimeList (XML / GZIP / JSON)
+- **Historia de Usuario:**  
+  *Como* usuario activo que migra desde MyAnimeList u otra plataforma compatible,  
+  *quiero* importar mi archivo de lista (`.xml`, `.xml.gz` o `.json`) eligiendo cómo resolver obras ya existentes en Amane,  
+  *para* trasladar mi historial completo en segundos sin cargar anime por anime ni perder entradas.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Importación exitosa y reporte detallado):**  
+    *Dado que* el usuario sube un archivo válido de MyAnimeList (`.xml` o `.xml.gz`) o JSON portable de hasta 2.500 entradas,  
+    *cuando* confirma la importación,  
+    *entonces* el sistema resuelve las obras priorizando caché local y consulta externa por lotes, persiste las entradas y devuelve un resumen detallado (`MalImportReport`) con totales de obras importadas, actualizadas, omitidas, ajustadas por reglas de dominio y creadas como fichas locales `UNLINKED`.
+  - **Criterio 2 (Política de colisión `SKIP` vs `OVERWRITE` - RN-001):**  
+    *Dado que* el archivo contiene animes que el usuario ya tiene registrados en su lista de Amane,  
+    *cuando* importa con política `SKIP` (por defecto), las entradas previas permanecen intactas y se contabilizan como omitidas; y *cuando* importa con política `OVERWRITE`, se actualizan estado, progreso, puntuación, rewatches y notas sin duplicar filas.
+  - **Criterio 3 (Adaptación determinística a reglas del dominio - RN-002..004 y RN-040):**  
+    *Dado que* el archivo contiene entradas con puntuación `0` ("sin calificar" en MAL) o marcadas como `Completed` para obras aún en emisión abierta (`AIRING` o `totalEpisodios = null`),  
+    *cuando* se procesa la importación,  
+    *entonces* `0` se almacena como `puntuacion = null` (`RN-004`) y las obras aún no finalizadas se ajustan automáticamente a `WATCHING` preservando sus episodios vistos (`RN-040`), informando dicho ajuste en el reporte final.
+  - **Criterio 4 (Preservación sin pérdida ante obras sin ficha externa - Fallback `UNLINKED`):**  
+    *Dado que* una entrada del archivo referencia un `mal_id` inexistente en el proveedor externo o la cuota externa está en reserva,  
+    *cuando* se importa la lista,  
+    *entonces* el sistema registra una ficha local `UNLINKED` con los metadatos del archivo (`título`, `formato`, `episodios`) y su vínculo `MAL`, garantizando cero pérdida del historial del usuario.
+
+#### F-IMP-002: Exportación de lista en formato MyAnimeList (XML y JSON)
+- **Historia de Usuario:**  
+  *Como* usuario activo,  
+  *quiero* exportar mi lista personal de animes en formato XML estándar de MyAnimeList o JSON portable,  
+  *para* respaldar mi progreso o migrarlo libremente hacia otras plataformas compatibles.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Descarga XML compatible con MAL):**  
+    *Dado que* el usuario selecciona exportar su lista en formato `mal-xml`,  
+    *cuando* se procesa la descarga,  
+    *entonces* el sistema entrega un documento XML `<myanimelist>` bien formado con sus estados equivalentes de MAL, episodios vistos, calificaciones (`0` cuando es nula), rewatches, comentarios y `mal_id` asociados.
+  - **Criterio 2 (Descarga JSON portable re-importable):**  
+    *Dado que* el usuario selecciona exportar su lista en formato `mal-json`,  
+    *cuando* se procesa la descarga,  
+    *entonces* el sistema entrega un archivo JSON estructurado con identificadores externos (`malId`, `anilistId`) directamente re-importable mediante `F-IMP-001`.
+
+---
+
+### Módulo: Bot Oficial de Discord Multi-Cliente (BOT — Ecosistema V2.0)
+
+#### F-BOT-001: Vinculación y desvinculación segura de cuenta Discord
+- **Historia de Usuario:**  
+  *Como* usuario activo de Amane,  
+  *quiero* vincular mi cuenta de Discord mediante un código efímero generado desde mis ajustes web (y poder desvincularla cuando lo desee),  
+  *para* operar mi tracker y mis recomendaciones desde Discord sin exponer contraseñas ni crear cuentas duplicadas.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Generación y canje exitoso de código efímero):**  
+    *Dado que* el usuario genera un código de vinculación en Ajustes Web (vigente por 10 minutos y de un solo uso) y ejecuta `/vincular codigo:<código>` en Discord,  
+    *cuando* el bot canjea el código autenticado mediante su credencial OIDC de servicio (`RN-015`),  
+    *entonces* la identidad `('discord', discordUserId)` queda asociada al usuario en Amane y el bot confirma la vinculación mediante un mensaje efímero visible solo para el usuario.
+  - **Criterio 2 (Rechazo de código expirado, usado o cuenta de Discord ya vinculada):**  
+    *Dado que* un usuario ingresa en `/vincular` un código vencido, ya utilizado o intenta asociar una cuenta de Discord que pertenece a otro usuario de Amane,  
+    *cuando* se valida la operación,  
+    *entonces* el sistema rechaza la vinculación informando el motivo de forma efímera sin modificar identidades existentes.
+  - **Criterio 3 (Desvinculación segura sin bloqueo de acceso):**  
+    *Dado que* el usuario solicita desvincular Discord desde Ajustes Web y posee otro método de acceso vinculado en su cuenta,  
+    *cuando* confirma la acción,  
+    *entonces* se elimina el vínculo con Discord revocando de inmediato futuros comandos del bot; si Discord fuese su única identidad de acceso registrada, el sistema impide la desvinculación advirtiendo que no puede quedarse sin método de ingreso.
+
+#### F-BOT-002: Consulta y actualización rápida de progreso desde Discord (`/viendo`)
+- **Historia de Usuario:**  
+  *Como* usuario con cuenta de Discord vinculada,  
+  *quiero* consultar desde Discord los animes que estoy viendo y sumar `+1` episodio rápidamente,  
+  *para* registrar mi progreso al instante sin salir de mi comunidad de chat.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Consulta y `+1` episodio con consistencia multi-cliente):**  
+    *Dado que* el usuario vinculado ejecuta `/viendo` para listar sus series activas o incrementar `+1` episodio en una de ellas,  
+    *cuando* el bot invoca `/api/v1` en su nombre,  
+    *entonces* se actualiza el progreso aplicando idénticas reglas de negocio que en la Web (`RN-002..003`, `RN-039..042` y control de concurrencia Optimistic Locking) y el cambio se refleja inmediatamente en Amane Web.
+  - **Criterio 2 (Protección de privacidad en canales compartidos - RN-024..025):**  
+    *Dado que* el usuario ejecuta `/viendo` en un canal compartido de Discord,  
+    *cuando* el bot emite la respuesta,  
+    *entonces* responde de forma efímera (`ephemeral`) por defecto, oculta siempre las notas personales (`RN-025`) e impide publicar la tarjeta públicamente si la visibilidad de lista del usuario no es `PUBLIC` (`RN-024`).
+
+#### F-BOT-003: Recomendación directa a amigos desde Discord (`/recomendar`)
+- **Historia de Usuario:**  
+  *Como* usuario con cuenta de Discord vinculada,  
+  *quiero* enviar una recomendación directa de un anime con motivo a un amigo (por su `username` de Amane o mencionándolo en Discord si también vinculó su cuenta),  
+  *para* evitar que la recomendación se pierda en la conversación del canal y llegue directo a su buzón de Amane.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Envío exitoso hacia el buzón de Amane):**  
+    *Dado que* el emisor y el destinatario tienen amistad `ACCEPTED` en Amane (`RN-005`) y se indica un anime válido con un motivo de 10 a 280 caracteres,  
+    *cuando* ejecuta `/recomendar`,  
+    *entonces* la recomendación ingresa en estado `PENDING` al buzón del amigo generando su notificación In-App (`RN-017`) y correo opt-in si corresponde (`RN-018..019`).
+  - **Criterio 2 (Privacidad efímera, cuotas y bloqueos silenciosos - RN-007..008, RN-031, RN-033..034):**  
+    *Dado que* `/recomendar` se ejecuta en cualquier canal de Discord,  
+    *cuando* el comando finaliza (con éxito o error por falta de amistad, obra ya vista, cuota o bloqueo silencioso `404`),  
+    *entonces* la respuesta es estrictamente efímera para no exponer estados privados ni relaciones de bloqueo ante terceros en el servidor.
+
+#### F-BOT-004: Consulta de secuelas y ranking comunitario desde Discord (`/novedades`)
+- **Historia de Usuario:**  
+  *Como* usuario de Discord vinculado,  
+  *quiero* consultar mis alertas de nuevas temporadas/películas de obras seguidas y el Top Comunitario o Tendencias actuales,  
+  *para* descubrir estrenos relevantes directamente desde Discord.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Novedades personalizadas efímeras y tendencias):**  
+    *Dado que* el usuario vinculado ejecuta `/novedades`,  
+    *cuando* solicita sus alertas de secuelas (`F-NOT-001`, `RN-043`) o consulta el Top Comunitario de Amane / Tendencias de temporada,  
+    *entonces* el bot presenta de forma efímera las secuelas detectadas para su lista personal o el ranking solicitado consumiendo los mismos endpoints `/api/v1` que la aplicación web.
+
+---
+
 ## 6. Alcance del proyecto (Scope Management)
 
-### DENTRO del alcance — Versión 1.0
+### DENTRO del alcance — Versión 1.0 (Fases 0 a 4)
 - Autenticación delegada multi-proveedor (Social Login: Google, Discord y SaaS IdP OIDC) y gestión básica de perfil de usuario con onboarding de `username`.
-- Búsqueda de anime contra catálogo externo oficial.
-- Gestión completa de lista personal de animes (5 estados canónicos, progreso de episodios, nota 1-10, notas privadas).
-- Sistema de amistad bilateral consentida.
+- Búsqueda flexible L2-First con autocompletado en vivo y filtrado por género/formato contra catálogo externo oficial.
+- Gestión completa de lista personal de animes (5 estados canónicos, progreso de episodios, rewatch, nota 1-10, notas privadas).
+- Sistema de amistad bilateral consentida y bloqueos silenciosos.
 - Buzón de recomendaciones entre amigos con notas personalizadas y aceptación directa hacia `PLANNING`.
-- Algoritmo de afinidad por géneros/estudios con explicabilidad de sugerencia.
-- Feed de tendencias de temporada y detección de secuelas de títulos seguidos.
+- Algoritmo de afinidad por géneros/estudios con explicabilidad bilingüe (`ES/EN`), Top Comunitario Bayesiano ($C=10$) y observabilidad Micrometer.
+- Feed de tendencias de temporada y detección idempotente de secuelas de títulos seguidos.
 - Centro de notificaciones In-App y servicio desacoplado de email transaccional (Amazon SES) con opt-in estricto.
-- Control granular de privacidad para lista personal y notas personales (`PUBLIC`, `FRIENDS_ONLY`, `PRIVATE`).
+- Control granular de privacidad para lista personal y notas personales (`PUBLIC`, `FRIENDS_ONLY`, `PRIVATE`) y portabilidad GDPR JSON.
 
-### FUERA del alcance (Explícito para Versión 1.0)
+### DENTRO del alcance — Versión 2.0 (Fase 5: Ecosistema Multi-Cliente e Interoperabilidad)
+- **Importación y exportación compatible con MyAnimeList (`F-IMP-001..002`):** migración bidireccional en formatos XML (`.xml` y `.xml.gz`) y JSON con resolución en lotes, política de colisiones (`SKIP`/`OVERWRITE`), fallback `UNLINKED` sin pérdida de historial y sincronización con métricas comunitarias.
+- **Bot oficial de Discord (`F-BOT-001..004`):** cliente externo desacoplado autenticado vía OAuth2 Client Credentials (`RN-015`) con vinculación por código efímero (`/vincular`), seguimiento rápido (`/viendo`), recomendaciones al buzón (`/recomendar`) y alertas/rankings (`/novedades`) con respuestas efímeras de privacidad por defecto.
+
+### FUERA del alcance (Backlog posterior a V2.0)
 - **Almacenamiento o gestión de contraseñas locales:** Amane nunca almacena contraseñas; la gestión de credenciales y recuperación de contraseñas queda delegada íntegramente a los proveedores de identidad externos.
-- **Grupos de amigos y recomendaciones colectivas:** Planificado formalmente para la versión 1.1; en la V1.0 el intercambio social es estrictamente bilateral (1 a 1 entre dos amigos).
+- **Grupos de amigos cerrados y recomendaciones colectivas:** Planificado en backlog evolutivo posterior; el intercambio social actual es bilateral (1 a 1 entre dos amigos).
 - **Streaming y reproducción de video:** Amane no es una plataforma de contenido audiovisual.
 - **Red social abierta:** Sin foros de discusión, comentarios públicos en fichas de animes ni muros globales.
 - **Redacción editorial de noticias:** Las novedades son procesadas automáticamente desde los metadatos de las APIs externas.
-- **Catálogo de Manga y Novelas Ligeras:** Exclusivo para anime en la V1.0.
-- **Integración con Discord Bot:** Planificada formalmente para la versión 2.0 (se diseñará el núcleo en el `architect.md` desacoplado mediante arquitectura hexagonal para habilitar el bot en V2 sin rehacer el dominio).
-- **Importación/Exportación de listas (XML/JSON de MAL):** Postergado para versión posterior a la v1.0.
+- **Catálogo de Manga y Novelas Ligeras:** Exclusivo para anime.
 
 ---
 

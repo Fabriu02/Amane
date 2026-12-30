@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
   title: Amane API
-  version: 1.2.0
-  summary: API REST de Amane (Anime Tracker & Discovery)
+  version: 1.3.0
+  summary: API REST de Amane (Anime Tracker & Discovery — Ecosistema V2.0)
   description: >-
-    Contrato API-First de Amane (v1). Cumple con requirements.md v1.0-final (43 RN-xxx),
-    architect.md v1.0-final y ADR-001 a ADR-009. Todas las fechas/horas se intercambian en UTC
+    Contrato API-First de Amane (v1). Cumple con requirements.md v2.0-final (43 RN-xxx),
+    architect.md v2.0-final y ADR-001 a ADR-011. Todas las fechas/horas se intercambian en UTC
     (ISO-8601 con sufijo Z), los identificadores de recurso son UUIDv7 y los errores siguen RFC 9457.
+    Los endpoints protegidos aceptan delegación M2M mediante la cabecera X-Discord-User-Id únicamente
+    cuando el JWT OIDC autenticado pertenece al cliente confidencial amane-discord-bot (ROLE_DISCORD_BOT, ADR-010).
   license:
     name: MIT
 servers:
@@ -19,13 +21,15 @@ tags:
   - name: Catalog & News
     description: Búsqueda de catálogo, ficha detallada, tendencias, temporada actual y feed de secuelas (F-TRK-001, F-NOT-001)
   - name: Tracker
-    description: Lista personal de animes, progreso de episodios, rewatch y calificaciones (F-TRK-002..007)
+    description: Lista personal de animes, progreso de episodios, rewatch, calificaciones e importación/exportación MAL (F-TRK-002..007, F-IMP-001..002)
   - name: Social & Recommendations
     description: Amistades bilaterales, bloqueos silenciosos y buzón de recomendaciones (F-SOC-001..006)
   - name: Discovery
     description: Motor de recomendaciones automáticas por afinidad (F-REC-001)
   - name: Notifications
     description: Centro de notificaciones In-App y preferencias de email opt-in (F-NTF-001..002)
+  - name: Discord Bot & Integrations
+    description: Vinculación segura de cuenta Discord mediante código efímero y resolución M2M del Bot oficial (F-BOT-001..004, ADR-010)
 
 security:
   - bearerAuth: []
@@ -167,6 +171,106 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /me/discord-link:
+    get:
+      tags: [Discord Bot & Integrations]
+      operationId: getDiscordLinkStatus
+      summary: Consultar estado de vinculación de la cuenta con Discord (F-BOT-001, ADR-010)
+      responses:
+        '200':
+          description: Estado actual del vínculo Discord
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscordLinkStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Discord Bot & Integrations]
+      operationId: unlinkDiscordAccount
+      summary: Desvincular identidad de Discord de la cuenta actual (F-BOT-001, ADR-010)
+      responses:
+        '204':
+          description: Cuenta de Discord desvinculada exitosamente
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/discord-link/token:
+    post:
+      tags: [Discord Bot & Integrations]
+      operationId: generateDiscordLinkToken
+      summary: Generar código efímero de un solo uso (10 min) para vincular cuenta desde Discord (F-BOT-001, ADR-010)
+      responses:
+        '201':
+          description: Código efímero generado (invalida códigos previos no consumidos)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscordLinkTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /bot/discord/link:
+    post:
+      tags: [Discord Bot & Integrations]
+      operationId: redeemDiscordLinkToken
+      summary: Canjear código efímero asociando Snowflake de Discord al usuario en Amane (Exclusivo ROLE_DISCORD_BOT — F-BOT-001, ADR-010)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemDiscordLinkRequest'
+      responses:
+        '200':
+          description: Vinculación completada exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscordLinkRedeemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /bot/discord/users/{discordUserId}:
+    get:
+      tags: [Discord Bot & Integrations]
+      operationId: resolveDiscordLinkedUser
+      summary: Resolver username de Amane de un usuario de Discord vinculado respetando bloqueos silenciosos (Exclusivo ROLE_DISCORD_BOT — F-BOT-003, RN-031, ADR-010)
+      parameters:
+        - $ref: '#/components/parameters/DiscordUserIdPath'
+        - $ref: '#/components/parameters/ActAsDiscordUserIdHeader'
+      responses:
+        '200':
+          description: Usuario de Amane activo y visible para el solicitante
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscordResolvedUserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   # =========================================================================
   # CATALOG & NEWS (F-TRK-001, F-NOT-001 — Acceso público GUEST + ACTIVE)
@@ -580,6 +684,77 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/list/import/mal:
+    post:
+      tags: [Tracker]
+      operationId: importMalAnimeList
+      summary: Importar lista de animes compatible con MyAnimeList en XML, XML.GZ o JSON (F-IMP-001, ADR-011)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Archivo de lista MyAnimeList (.xml, .xml.gz) o JSON portable (.json), máximo 5 MB / 2.500 entradas
+                onConflict:
+                  $ref: '#/components/schemas/ImportConflictPolicy'
+      responses:
+        '200':
+          description: Reporte detallado del resultado de la importación
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MalImportReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /me/list/export:
+    get:
+      tags: [Tracker]
+      operationId: exportMyAnimeList
+      summary: Exportar lista personal en formato XML estándar de MyAnimeList o JSON portable (F-IMP-002, ADR-011)
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: Formato de exportación de lista (mal-xml compatible con MyAnimeList/AniList, o mal-json portable)
+          schema:
+            type: string
+            enum: [mal-xml, mal-json]
+            default: mal-xml
+      responses:
+        '200':
+          description: Archivo de lista exportada listo para descarga
+          headers:
+            Content-Disposition:
+              description: Nombre sugerido del archivo descargable
+              schema:
+                type: string
+          content:
+            application/xml:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortableAnimeListExport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /users/{username}:
     get:
@@ -1095,6 +1270,22 @@ components:
       schema:
         type: string
         format: uuid
+    DiscordUserIdPath:
+      name: discordUserId
+      in: path
+      required: true
+      description: Identificador Snowflake numérico de Discord
+      schema:
+        type: string
+        pattern: '^[0-9]{17,20}$'
+    ActAsDiscordUserIdHeader:
+      name: X-Discord-User-Id
+      in: header
+      required: true
+      description: Snowflake del usuario de Discord representado (aceptado únicamente para tokens M2M con ROLE_DISCORD_BOT — ADR-010)
+      schema:
+        type: string
+        pattern: '^[0-9]{17,20}$'
     PageParam:
       name: page
       in: query
@@ -1859,3 +2050,172 @@ components:
               updatedAt:
                 type: string
                 format: date-time
+
+    DiscordLinkStatusResponse:
+      type: object
+      required: [linked]
+      properties:
+        linked:
+          type: boolean
+        discordUserId:
+          type: [string, 'null']
+        linkedAt:
+          type: [string, 'null']
+          format: date-time
+
+    DiscordLinkTokenResponse:
+      type: object
+      required: [code, expiresAt, ttlSeconds]
+      properties:
+        code:
+          type: string
+          example: AMN-8F3K2P
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: integer
+          example: 600
+
+    RedeemDiscordLinkRequest:
+      type: object
+      required: [code, discordUserId]
+      properties:
+        code:
+          type: string
+          pattern: '^AMN-[A-Z0-9]{6,10}$'
+        discordUserId:
+          type: string
+          pattern: '^[0-9]{17,20}$'
+
+    DiscordLinkRedeemResponse:
+      type: object
+      required: [userId, username, discordUserId, linkedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        discordUserId:
+          type: string
+        linkedAt:
+          type: string
+          format: date-time
+
+    DiscordResolvedUserResponse:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+
+    ImportConflictPolicy:
+      type: string
+      enum: [SKIP, OVERWRITE]
+      default: SKIP
+
+    MalImportAdjustment:
+      type: object
+      required: [title, ruleCode, detail]
+      properties:
+        malId:
+          type: [string, 'null']
+        title:
+          type: string
+        ruleCode:
+          type: string
+          example: RN-040
+        detail:
+          type: string
+
+    MalImportRowError:
+      type: object
+      required: [rowNumber, reason]
+      properties:
+        rowNumber:
+          type: integer
+        malId:
+          type: [string, 'null']
+        title:
+          type: [string, 'null']
+        reason:
+          type: string
+
+    MalImportReport:
+      type: object
+      required:
+        - totalProcessed
+        - imported
+        - updated
+        - skippedExisting
+        - adjustedByDomainRules
+        - unlinkedStubsCreated
+        - adjustments
+        - errors
+      properties:
+        totalProcessed:
+          type: integer
+        imported:
+          type: integer
+        updated:
+          type: integer
+        skippedExisting:
+          type: integer
+        adjustedByDomainRules:
+          type: integer
+        unlinkedStubsCreated:
+          type: integer
+        adjustments:
+          type: array
+          items:
+            $ref: '#/components/schemas/MalImportAdjustment'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/MalImportRowError'
+
+    PortableAnimeListItem:
+      type: object
+      required: [animeId, canonicalTitle, format, externalIds, status, episodesWatched, rewatchCount, updatedAt]
+      properties:
+        animeId:
+          type: string
+          format: uuid
+        canonicalTitle:
+          type: string
+        format:
+          $ref: '#/components/schemas/AnimeFormat'
+        totalEpisodes:
+          type: [integer, 'null']
+        externalIds:
+          $ref: '#/components/schemas/ExternalIds'
+        status:
+          $ref: '#/components/schemas/WatchStatus'
+        episodesWatched:
+          type: integer
+        rewatchCount:
+          type: integer
+        score:
+          type: [integer, 'null']
+        notes:
+          type: [string, 'null']
+        updatedAt:
+          type: string
+          format: date-time
+
+    PortableAnimeListExport:
+      type: object
+      required: [exportedAt, username, totalEntries, items]
+      properties:
+        exportedAt:
+          type: string
+          format: date-time
+        username:
+          type: string
+        totalEntries:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortableAnimeListItem'
