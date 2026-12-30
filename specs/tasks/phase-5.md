@@ -63,7 +63,7 @@
 
 ## Bloque 4 — Bot Oficial de Discord Multi-Cliente (`Amane/discord-bot/`, `ADR-010`, `F-BOT-001..004`)
 
-- [ ] **T-037 — Bootstrap de `Amane/discord-bot/`, cliente OIDC M2M y cliente HTTP `/api/v1`:**
+- [x] **T-037 — Bootstrap de `Amane/discord-bot/`, cliente OIDC M2M y cliente HTTP `/api/v1`:**
   - **Requisitos / Invariantes:** `F-BOT-001..004`, `RN-015`, `RN-034`, `ADR-006`, `ADR-010`.
   - **Alcance (`Amane/discord-bot/`):**
     - Inicializar paquete Node.js 22 + TypeScript + `discord.js` v14 + Vitest (`package.json`, `tsconfig.json`).
@@ -71,7 +71,7 @@
   - **Criterio `Given / When / Then`:**
     - *Given* un token M2M próximo a expirar o una respuesta `403 DISCORD_ACCOUNT_NOT_LINKED` / `429 RATE_LIMIT_EXCEEDED`, *When* `AmaneApiClient` ejecuta una llamada, *Then* renueva automáticamente el JWT M2M y mapea los códigos `errorCode` de Amane sin exponer trazas internas.
 
-- [ ] **T-038 — Comandos Slash `/vincular`, `/viendo`, `/recomendar` y `/novedades` con privacidad efímera:**
+- [x] **T-038 — Comandos Slash `/vincular`, `/viendo`, `/recomendar` y `/novedades` con privacidad efímera:**
   - **Requisitos / Invariantes:** `F-BOT-001..004`, `RN-002..003`, `RN-005..008`, `RN-024..025`, `RN-031`, `RN-033..034`, `RN-039..043`, `ADR-010`.
   - **Alcance (`Amane/discord-bot/`):**
     - Implementar handlers desacoplados y script de registro de comandos Slash:

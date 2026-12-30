@@ -1,0 +1,27 @@
+{
+  "name": "amane-discord-bot",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Amane Official Multi-Client Discord Bot (Phase 5 V2.0 — ADR-010, F-BOT-001..004)",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "register-commands": "tsx src/registerCommands.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "discord.js": "^14.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.5",
+    "tsx": "^4.19.3",
+    "typescript": "~5.7.3",
+    "vitest": "^3.0.7"
+  }
+}
