@@ -67,5 +67,25 @@ services:
     depends_on:
       - backend
 
+  discord-bot:
+    profiles: ["discord-bot"]
+    build:
+      context: ./discord-bot
+      dockerfile: Dockerfile
+    container_name: amane-discord-bot
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+      DISCORD_DEV_GUILD_ID: ${DISCORD_DEV_GUILD_ID:-}
+      AMANE_API_BASE_URL: ${AMANE_API_BASE_URL:-http://backend:8080/api/v1}
+      OIDC_TOKEN_URL: ${OIDC_TOKEN_URL:-http://keycloak:8180/realms/amane/protocol/openid-connect/token}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-amane-discord-bot}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-amane-discord-bot-local-secret}
+      DEFAULT_LOCALE: ${DEFAULT_LOCALE:-es}
+    depends_on:
+      - backend
+      - keycloak
+    restart: unless-stopped
+
 volumes:
   amane_pgdata:

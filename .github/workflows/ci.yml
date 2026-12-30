@@ -81,6 +81,35 @@ jobs:
       - name: Build TypeScript & production bundle
         run: npm run build
 
+  discord-bot-verify:
+    name: Discord Bot Verify (Vitest + TypeScript Strict ESM Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: discord-bot
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: discord-bot/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit & privacy tests (Vitest)
+        run: npm test
+
+      - name: Typecheck & build ESM production bundle
+        run: |
+          npm run typecheck
+          npm run build
+
   backend-verify:
     name: Backend Verify (JUnit 5 + Testcontainers + WireMock + ArchUnit + JaCoCo)
     runs-on: ubuntu-latest

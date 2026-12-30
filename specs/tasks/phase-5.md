@@ -87,7 +87,7 @@
 
 ## Bloque 5 — Verificación Integral Multi-Cliente y Cierre de Fase 5
 
-- [ ] **T-039 — Verificación E2E, sincronización de `sdd-verify` y documentación del Ecosistema V2.0:**
+- [x] **T-039 — Verificación E2E, sincronización de `sdd-verify` y documentación del Ecosistema V2.0:**
   - **Requisitos / Invariantes:** `F-IMP-001..002`, `F-BOT-001..004`, `ADR-008`, `ADR-010`, `ADR-011`.
   - **Alcance:**
     - Extender `.agents/skills/sdd-verify/scripts/verify-all.ps1` (y `.github/workflows/ci.yml` si aplica) para incluir la verificación `npm test` + `npm run build` de `Amane/discord-bot/`.
