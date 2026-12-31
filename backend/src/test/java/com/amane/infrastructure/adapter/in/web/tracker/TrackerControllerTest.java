@@ -16,6 +16,7 @@ import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeEntry;
 import com.amane.domain.model.AnimeFormat;
 import com.amane.domain.model.CatalogStatus;
+import com.amane.domain.model.ProfileSocialRelationship;
 import com.amane.domain.model.ProgressMode;
 import com.amane.domain.model.User;
 import com.amane.domain.model.Visibility;
@@ -25,7 +26,14 @@ import com.amane.domain.port.in.tracker.AddAnimeToListUseCase;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase.TrackedAnimeEntry;
 import com.amane.domain.port.in.tracker.DeleteAnimeEntryUseCase;
 import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.FormatStatView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.GenreStatView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.ProfileRecentActivityView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.ProfileSocialContextView;
 import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.PublicUserProfileView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.ReleaseDecadeStatView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.ScoreBucketView;
+import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.StudioStatView;
 import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase.UserTrackerStatsView;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase;
 import com.amane.domain.port.in.tracker.GetUserAnimeListUseCase.AnimeEntryPageResult;
@@ -87,6 +95,7 @@ class TrackerControllerTest {
 
     private UUID userId;
     private UUID animeId;
+    private Anime anime;
     private TrackedAnimeEntry trackedWithNotes;
     private TrackedAnimeEntry trackedMaskedNotes;
 
@@ -101,7 +110,7 @@ class TrackerControllerTest {
         when(authenticateUserUseCase.authenticateOrProvision(any(), eq("sub-act"), eq("sakura@example.com")))
                 .thenReturn(active);
 
-        Anime anime = new Anime(
+        anime = new Anime(
                 animeId, "Frieren", AnimeFormat.TV, 28, 24, AiringStatus.FINISHED,
                 null, null, null, null, null, CatalogStatus.LINKED, NOW,
                 null, List.of(), List.of(), List.of(), null, null
@@ -125,13 +134,22 @@ class TrackerControllerTest {
                 .thenReturn(new AnimeEntryPageResult(List.of(trackedWithNotes), 0, 20, 1, 1));
         when(getUserAnimeListUseCase.getUserList(userId, "Ren01", null, null, null, 0, 20))
                 .thenReturn(new AnimeEntryPageResult(List.of(trackedMaskedNotes), 0, 20, 1, 1));
+        UserTrackerStatsView stats = new UserTrackerStatsView(
+                3, 1, 1, 1, 0, 0, 2, 22, 480, 1,
+                new BigDecimal("8.50"), new BigDecimal("50.00"),
+                List.of(), List.of(), List.of(), List.of(), List.of()
+        );
         when(getPublicUserProfileUseCase.getPublicProfile(userId, "Ren01"))
                 .thenReturn(new PublicUserProfileView(
                         "Ren01",
                         "Sci-fi fan",
                         Visibility.PUBLIC,
                         NOW,
-                        new UserTrackerStatsView(3, 1, 1, 1, 22, 1, new BigDecimal("8.50"))
+                        true,
+                        stats,
+                        List.of(anime),
+                        List.of(),
+                        new ProfileSocialContextView(ProfileSocialRelationship.NONE, null, null, 0)
                 ));
 
         mockMvc.perform(post("/api/v1/me/list")
@@ -167,8 +185,14 @@ class TrackerControllerTest {
         mockMvc.perform(get("/api/v1/users/Ren01").with(verifiedJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("Ren01"))
+                .andExpect(jsonPath("$.canViewContent").value(true))
                 .andExpect(jsonPath("$.stats.totalEntries").value(3))
-                .andExpect(jsonPath("$.stats.meanScore").value(8.5));
+                .andExpect(jsonPath("$.stats.totalMinutesWatched").value(480))
+                .andExpect(jsonPath("$.stats.completionRatePercent").value(50.0))
+                .andExpect(jsonPath("$.stats.meanScore").value(8.5))
+                .andExpect(jsonPath("$.favorites[0].id").value(animeId.toString()))
+                .andExpect(jsonPath("$.recentActivity").isArray())
+                .andExpect(jsonPath("$.socialContext.relationship").value("NONE"));
 
         // RN-025: notes masked to null when viewer lacks permission
         mockMvc.perform(get("/api/v1/users/Ren01/list").with(verifiedJwt()))
@@ -198,6 +222,62 @@ class TrackerControllerTest {
                         .with(verifiedJwt()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].notes").isEmpty());
+    }
+
+    @Test
+    void publicProfileResponseSerializesFullAnalyticsActivityAndPrivateZeroLeak() throws Exception {
+        UserTrackerStatsView stats = new UserTrackerStatsView(
+                3, 1, 1, 1, 0, 0, 2, 22, 480, 1,
+                new BigDecimal("8.50"), new BigDecimal("50.00"),
+                List.of(new ScoreBucketView(9, 1)),
+                List.of(new GenreStatView("Fantasy", 2, 480, new BigDecimal("8.50"))),
+                List.of(new StudioStatView("Madhouse", 2, new BigDecimal("8.50"))),
+                List.of(new FormatStatView(AnimeFormat.TV, 2, 480)),
+                List.of(new ReleaseDecadeStatView("2020s", 2, new BigDecimal("8.50")))
+        );
+        ProfileRecentActivityView activity = new ProfileRecentActivityView(
+                anime, WatchStatus.WATCHING, 5, 1, 9, NOW
+        );
+        UUID friendshipId = UUID.randomUUID();
+        when(getPublicUserProfileUseCase.getPublicProfile(userId, "Ren01"))
+                .thenReturn(new PublicUserProfileView(
+                        "Ren01", "Bio", Visibility.PUBLIC, NOW, true, stats,
+                        List.of(anime), List.of(activity),
+                        new ProfileSocialContextView(ProfileSocialRelationship.FRIENDS, friendshipId, 94, 2)
+                ));
+
+        mockMvc.perform(get("/api/v1/users/Ren01").with(verifiedJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stats.scoreDistribution[0].score").value(9))
+                .andExpect(jsonPath("$.stats.topGenres[0].genre").value("Fantasy"))
+                .andExpect(jsonPath("$.stats.topStudios[0].studio").value("Madhouse"))
+                .andExpect(jsonPath("$.stats.formatBreakdown[0].format").value("TV"))
+                .andExpect(jsonPath("$.stats.releaseYearBreakdown[0].decade").value("2020s"))
+                .andExpect(jsonPath("$.recentActivity[0].anime.id").value(animeId.toString()))
+                .andExpect(jsonPath("$.recentActivity[0].episodesWatched").value(5))
+                .andExpect(jsonPath("$.recentActivity[0].score").value(9))
+                .andExpect(jsonPath("$.recentActivity[0].notes").doesNotExist())
+                .andExpect(jsonPath("$.socialContext.relationship").value("FRIENDS"))
+                .andExpect(jsonPath("$.socialContext.friendshipId").value(friendshipId.toString()))
+                .andExpect(jsonPath("$.socialContext.compatibilityPercent").value(94))
+                .andExpect(jsonPath("$.socialContext.sharedAnimesCount").value(2));
+
+        when(getPublicUserProfileUseCase.getPublicProfile(userId, "Ren01"))
+                .thenReturn(new PublicUserProfileView(
+                        "Ren01", "Bio", Visibility.PRIVATE, NOW, false,
+                        UserTrackerStatsView.empty(), List.of(), List.of(),
+                        new ProfileSocialContextView(ProfileSocialRelationship.NONE, null, null, 0)
+                ));
+
+        mockMvc.perform(get("/api/v1/users/Ren01").with(verifiedJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canViewContent").value(false))
+                .andExpect(jsonPath("$.stats.totalEntries").value(0))
+                .andExpect(jsonPath("$.stats.meanScore").isEmpty())
+                .andExpect(jsonPath("$.stats.topGenres").isEmpty())
+                .andExpect(jsonPath("$.favorites").isEmpty())
+                .andExpect(jsonPath("$.recentActivity").isEmpty())
+                .andExpect(jsonPath("$.socialContext.compatibilityPercent").isEmpty());
     }
 
     private org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor

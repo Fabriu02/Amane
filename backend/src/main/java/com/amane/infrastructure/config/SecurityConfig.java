@@ -69,6 +69,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/animes",
                                 "/api/v1/animes/*",
+                                "/api/v1/animes/*/episodes",
                                 "/api/v1/catalog/trending",
                                 "/api/v1/catalog/seasonal",
                                 "/api/v1/catalog/top",

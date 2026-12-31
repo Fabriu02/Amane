@@ -175,6 +175,80 @@ class AnimePersistenceAdapterTest {
     }
 
     @Test
+    void findByIdsBatchHydratesAnimesWithExternalIdsTitlesGenresAndStudios() {
+        UUID id1 = UUID.randomUUID();
+        UUID id2 = UUID.randomUUID();
+        AnimeJpaEntity e1 = new AnimeJpaEntity(
+                id1, "Frieren", AnimeFormat.TV, 28, 24, AiringStatus.FINISHED,
+                AnimeSeason.FALL, (short) 2023, null, null, new BigDecimal("9.10"),
+                CatalogStatus.LINKED, NOW
+        );
+        AnimeJpaEntity e2 = new AnimeJpaEntity(
+                id2, "Steins;Gate", AnimeFormat.TV, 24, 24, AiringStatus.FINISHED,
+                AnimeSeason.SPRING, (short) 2011, null, null, new BigDecimal("9.00"),
+                CatalogStatus.LINKED, NOW
+        );
+        when(animeJpaRepository.findAllById(any())).thenReturn(List.of(e1, e2));
+        when(externalIdJpaRepository.findByAnimeIdIn(List.of(id1, id2))).thenReturn(List.of(
+                new AnimeExternalIdJpaEntity(UUID.randomUUID(), id1, "ANILIST", "154587", NOW),
+                new AnimeExternalIdJpaEntity(UUID.randomUUID(), id1, "MAL", "52991", NOW)
+        ));
+        when(metricsJpaRepository.findAllById(any())).thenReturn(List.of());
+
+        Query titlesQuery = mock(Query.class);
+        Query genresQuery = mock(Query.class);
+        Query studiosQuery = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenAnswer(inv -> {
+            String sql = inv.getArgument(0);
+            if (sql.contains("FROM anime_titles")) {
+                return titlesQuery;
+            }
+            if (sql.contains("FROM genres g")) {
+                return genresQuery;
+            }
+            return studiosQuery;
+        });
+        when(titlesQuery.setParameter(anyString(), any())).thenReturn(titlesQuery);
+        when(genresQuery.setParameter(anyString(), any())).thenReturn(genresQuery);
+        when(studiosQuery.setParameter(anyString(), any())).thenReturn(studiosQuery);
+        when(titlesQuery.getResultList()).thenReturn(List.<Object[]>of(
+                new Object[]{id1, "Sousou no Frieren", "NATIVE", "ja"}
+        ));
+        when(genresQuery.getResultList()).thenReturn(List.<Object[]>of(
+                new Object[]{id1, "Fantasy"},
+                new Object[]{id1, "Adventure"},
+                new Object[]{id2, "Sci-Fi"}
+        ));
+        when(studiosQuery.getResultList()).thenReturn(List.<Object[]>of(
+                new Object[]{id1, "Madhouse"}
+        ));
+
+        Map<UUID, Anime> result = adapter.findByIds(List.of(id1, id2, id1));
+
+        assertThat(result).containsOnlyKeys(id1, id2);
+        Anime first = result.get(id1);
+        assertThat(first.canonicalTitle()).isEqualTo("Frieren");
+        assertThat(first.externalIds().anilistId()).isEqualTo("154587");
+        assertThat(first.externalIds().malId()).isEqualTo("52991");
+        assertThat(first.genres()).containsExactly("Fantasy", "Adventure");
+        assertThat(first.studios()).containsExactly("Madhouse");
+        assertThat(first.titles()).hasSize(1);
+        assertThat(first.titles().getFirst().type()).isEqualTo(TitleType.NATIVE);
+        Anime second = result.get(id2);
+        assertThat(second.externalIds().anilistId()).isNull();
+        assertThat(second.externalIds().malId()).isNull();
+        assertThat(second.genres()).containsExactly("Sci-Fi");
+    }
+
+    @Test
+    void findByIdsReturnsEmptyForNullOrEmptyInputAndMissingIds() {
+        assertThat(adapter.findByIds(null)).isEmpty();
+        assertThat(adapter.findByIds(java.util.List.of())).isEmpty();
+        when(animeJpaRepository.findAllById(any())).thenReturn(List.of());
+        assertThat(adapter.findByIds(java.util.List.of(UUID.randomUUID()))).isEmpty();
+    }
+
+    @Test
     void upsertRelationsCreatesHydratedCoverStubsAndBackfillsLegacyStubs() {
         UUID sourceId = UUID.randomUUID();
         UUID legacyStubId = UUID.randomUUID();

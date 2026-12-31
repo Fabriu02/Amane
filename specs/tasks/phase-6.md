@@ -9,7 +9,7 @@
 
 ## Bloque 1 — Backend: Catálogo Híbrido de Episodios y Puntuación Comunitaria estilo IMDb (`ADR-012`, `F-TRK-008..009`)
 
-- [ ] **T-040 — Migración `V004`, dominio de episodios, `BayesianEpisodeScoreCalculator` y adaptador Jikan v4 con fallback:**
+- [x] **T-040 — Migración `V004`, dominio de episodios, `BayesianEpisodeScoreCalculator` y adaptador Jikan v4 con fallback:**
   - **Requisitos / Invariantes:** `F-TRK-008..009`, `RN-004`, `RN-039..041`, `RN-044..045`, `ADR-002`, `ADR-003`, `ADR-005`, `ADR-012`.
   - **Alcance (`Amane/backend/`):**
     - Crear migración Flyway `V004__episodes_ratings_and_profile_favorites.sql` con `animes.episodes_synced_at`, `anime_episodes` (`UNIQUE(anime_id, episode_number)`), `anime_episode_ratings` (`UNIQUE(user_id, anime_id, episode_number)` + FK compuesta a `anime_episodes`) y `user_favorite_animes` (`PRIMARY KEY (user_id, display_order)`, `UNIQUE(user_id, anime_id)`).
@@ -18,7 +18,7 @@
   - **Criterio `Given / When / Then`:**
     - *Given* un anime con `malId` en `anime_external_ids`, *When* `JikanEpisodeCatalogAdapter` consulta Jikan v4, *Then* mapea títulos, fechas, `filler`, `recap` y normaliza `score` `1..5` a `1.00..10.00`; *Given* caída o `429` de Jikan, *Then* degrada sin excepción activando el fallback local.
 
-- [ ] **T-041 — Casos de uso y endpoints REST de Episodios, Calificación `1..10` en tiempo real y GDPR:**
+- [x] **T-041 — Casos de uso y endpoints REST de Episodios, Calificación `1..10` en tiempo real y GDPR:**
   - **Requisitos / Invariantes:** `F-TRK-008..009`, `F-AUTH-006`, `RN-004`, `RN-022..023`, `RN-044..045`, `ADR-012`.
   - **Alcance (`Amane/backend/`):**
     - Implementar `GetAnimeEpisodesUseCase` y `ManageAnimeEpisodeRatingUseCase` en `EpisodeService` con refresco perezoso L2 (`TTL 7d FINISHED / 12h AIRING / 24h NOT_YET_AIRED`), rechazo `422 EPISODE_NOT_YET_AIRED` / `EPISODE_OUT_OF_RANGE` en capítulos no emitidos (`RN-044`) y recálculo instantáneo del score comunitario.
@@ -31,7 +31,7 @@
 
 ## Bloque 2 — Backend: Perfil Avanzado, Analíticas On-Read, Favoritos y Compatibilidad (`ADR-013`, `F-PRF-001..003`)
 
-- [ ] **T-042 — `ProfileAnalyticsCalculator`, `AffinityCompatibilityCalculator`, Vitrina de Favoritos y Perfil Social:**
+- [x] **T-042 — `ProfileAnalyticsCalculator`, `AffinityCompatibilityCalculator`, Vitrina de Favoritos y Perfil Social:**
   - **Requisitos / Invariantes:** `F-PRF-001..003`, `F-AUTH-006`, `RN-005`, `RN-020`, `RN-022..025`, `RN-031`, `RN-041`, `RN-046..047`, `ADR-013`.
   - **Alcance (`Amane/backend/`):**
     - Implementar políticas puras `ProfileAnalyticsCalculator` (`totalMinutesWatched` con fallback `90m MOVIE / 24m resto`, `onHoldCount`, `droppedCount`, `completionRatePercent`, `scoreDistribution 1..10`, `topGenres`, `topStudios`, `formatBreakdown`, `releaseYearBreakdown`) y `AffinityCompatibilityCalculator` (`0..100%` + `sharedAnimesCount`).

@@ -8,6 +8,7 @@ import com.amane.domain.model.NotificationPreferences;
 import com.amane.domain.model.User;
 import com.amane.domain.model.UserDataExport;
 import com.amane.domain.model.UserDataExport.ExportedAnimeEntry;
+import com.amane.domain.model.UserDataExport.ExportedEpisodeRating;
 import com.amane.domain.model.UserIdentity;
 import com.amane.domain.port.in.auth.AuthenticateUserUseCase;
 import com.amane.domain.port.in.auth.CompleteOnboardingUseCase;
@@ -150,7 +151,11 @@ public class AuthService implements
         NotificationPreferences preferences = notificationPreferencesRepositoryPort.findByUserId(userId)
                 .orElseGet(() -> NotificationPreferences.defaultOptOut(userId, now));
         List<ExportedAnimeEntry> entries = userExportDataPort.findExportEntriesByUserId(userId);
-        return new UserDataExport(now, user, preferences, entries);
+        List<UserDataExport.ExportedFavoriteAnimeItem> favorites =
+                userExportDataPort.findExportFavoritesByUserId(userId);
+        List<ExportedEpisodeRating> episodeRatings =
+                userExportDataPort.findExportEpisodeRatingsByUserId(userId);
+        return new UserDataExport(now, user, preferences, entries, favorites, episodeRatings);
     }
 
     private User handleExistingUserLogin(User existing, Instant now) {

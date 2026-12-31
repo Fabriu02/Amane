@@ -1,6 +1,7 @@
 package com.amane.infrastructure.adapter.out.persistence;
 
 import com.amane.domain.model.AnimeEntry;
+import com.amane.domain.model.FriendshipStatus;
 import com.amane.domain.model.WatchStatus;
 import com.amane.domain.policy.SearchTextNormalizer;
 import com.amane.domain.port.out.AnimeEntryRepositoryPort;
@@ -248,6 +249,36 @@ public class TrackerPersistenceAdapter implements
                 .setParameter("userB", userB)
                 .getSingleResult();
         return count.longValue() > 0;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<ActiveFriendship> findActiveFriendshipBetween(UUID userA, UUID userB) {
+        List<Object[]> rows = entityManager.createNativeQuery("""
+                SELECT id, requester_id, addressee_id, status
+                FROM friendships
+                WHERE status IN ('PENDING', 'ACCEPTED')
+                  AND ((requester_id = :userA AND addressee_id = :userB)
+                    OR (requester_id = :userB AND addressee_id = :userA))
+                ORDER BY CASE WHEN status = 'ACCEPTED' THEN 0 ELSE 1 END, created_at DESC
+                LIMIT 1
+                """)
+                .setParameter("userA", userA)
+                .setParameter("userB", userB)
+                .getResultList();
+        if (rows == null || rows.isEmpty()) {
+            return Optional.empty();
+        }
+        Object[] row = rows.getFirst();
+        if (row == null || row.length < 4) {
+            return Optional.empty();
+        }
+        return Optional.of(new ActiveFriendship(
+                (UUID) row[0],
+                (UUID) row[1],
+                (UUID) row[2],
+                FriendshipStatus.valueOf((String) row[3])
+        ));
     }
 
     @Override

@@ -205,7 +205,16 @@ class AuthProfileControllerSecurityTest {
                 NOW
         );
         when(exportUserDataUseCase.exportUserData(userId)).thenReturn(
-                new UserDataExport(NOW, active, NotificationPreferences.defaultOptOut(userId, NOW), List.of(entry))
+                new UserDataExport(
+                        NOW,
+                        active,
+                        NotificationPreferences.defaultOptOut(userId, NOW),
+                        List.of(entry),
+                        List.of(new UserDataExport.ExportedFavoriteAnimeItem(
+                                1, entry.animeId(), "Steins;Gate", entry.externalIds()
+                        )),
+                        List.of(new UserDataExport.ExportedEpisodeRating(entry.animeId(), "Steins;Gate", 2, 9, NOW))
+                )
         );
 
         mockMvc.perform(get("/api/v1/me/export").with(verifiedJwt("sub-act", "sakura@example.com")))
@@ -213,7 +222,10 @@ class AuthProfileControllerSecurityTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"amane-export.json\""))
                 .andExpect(jsonPath("$.profile.username").value("Sakura01"))
                 .andExpect(jsonPath("$.list[0].canonicalTitle").value("Steins;Gate"))
-                .andExpect(jsonPath("$.list[0].externalIds.anilistId").value("9253"));
+                .andExpect(jsonPath("$.list[0].externalIds.anilistId").value("9253"))
+                .andExpect(jsonPath("$.favorites[0].displayOrder").value(1))
+                .andExpect(jsonPath("$.favorites[0].canonicalTitle").value("Steins;Gate"))
+                .andExpect(jsonPath("$.episodeRatings[0].score").value(9));
 
         // POST /api/v1/me/deletion-request (F-AUTH-004)
         User pendingDel = User.createPendingOnboarding(userId, "sakura@example.com", NOW);

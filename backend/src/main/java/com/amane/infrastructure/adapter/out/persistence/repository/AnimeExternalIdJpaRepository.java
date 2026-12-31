@@ -14,4 +14,6 @@ public interface AnimeExternalIdJpaRepository extends JpaRepository<AnimeExterna
     List<AnimeExternalIdJpaEntity> findByProviderAndExternalIdIn(String provider, Collection<String> externalIds);
 
     List<AnimeExternalIdJpaEntity> findByAnimeId(UUID animeId);
+
+    List<AnimeExternalIdJpaEntity> findByAnimeIdIn(Collection<UUID> animeIds);
 }

@@ -3,7 +3,9 @@ package com.amane.domain.port.out;
 import com.amane.domain.model.AnimeSeason;
 import com.amane.domain.model.SeasonPeriod;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
 /**
@@ -14,6 +16,10 @@ public interface ClockPort {
     ZoneId JAPAN_STANDARD_TIME = ZoneId.of("Asia/Tokyo");
 
     Instant nowUtc();
+
+    default LocalDate todayUtc() {
+        return LocalDate.ofInstant(nowUtc(), ZoneOffset.UTC);
+    }
 
     default SeasonPeriod currentAnimeSeason() {
         ZonedDateTime jstNow = nowUtc().atZone(JAPAN_STANDARD_TIME);

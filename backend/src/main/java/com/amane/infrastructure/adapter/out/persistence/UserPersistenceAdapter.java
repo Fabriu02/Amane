@@ -5,6 +5,8 @@ import com.amane.domain.model.ExternalIds;
 import com.amane.domain.model.NotificationPreferences;
 import com.amane.domain.model.User;
 import com.amane.domain.model.UserDataExport.ExportedAnimeEntry;
+import com.amane.domain.model.UserDataExport.ExportedEpisodeRating;
+import com.amane.domain.model.UserDataExport.ExportedFavoriteAnimeItem;
 import com.amane.domain.model.UserIdentity;
 import com.amane.domain.model.WatchStatus;
 import com.amane.domain.port.out.GdprPurgePort;
@@ -197,11 +199,67 @@ public class UserPersistenceAdapter implements
     }
 
     @Override
+    public List<ExportedFavoriteAnimeItem> findExportFavoritesByUserId(UUID userId) {
+        String sql = """
+                SELECT
+                    f.display_order,
+                    f.anime_id,
+                    a.canonical_title,
+                    MAX(CASE WHEN ext.provider = 'ANILIST' THEN ext.external_id END) AS anilist_id,
+                    MAX(CASE WHEN ext.provider = 'MAL' THEN ext.external_id END) AS mal_id
+                FROM user_favorite_animes f
+                JOIN animes a ON a.id = f.anime_id
+                LEFT JOIN anime_external_ids ext ON ext.anime_id = a.id
+                WHERE f.user_id = :userId
+                GROUP BY f.display_order, f.anime_id, a.canonical_title
+                ORDER BY f.display_order ASC
+                """;
+        List<Object[]> rows = entityManager.createNativeQuery(sql)
+                .setParameter("userId", userId)
+                .getResultList();
+        if (rows == null) {
+            return List.of();
+        }
+        return rows.stream().map(row -> new ExportedFavoriteAnimeItem(
+                ((Number) row[0]).intValue(),
+                (UUID) row[1],
+                (String) row[2],
+                new ExternalIds((String) row[3], (String) row[4])
+        )).toList();
+    }
+
+    @Override
+    public List<ExportedEpisodeRating> findExportEpisodeRatingsByUserId(UUID userId) {
+        String sql = """
+                SELECT r.anime_id, a.canonical_title, r.episode_number, r.score, r.updated_at
+                FROM anime_episode_ratings r
+                JOIN animes a ON a.id = r.anime_id
+                WHERE r.user_id = :userId
+                ORDER BY r.updated_at DESC
+                """;
+        List<Object[]> rows = entityManager.createNativeQuery(sql)
+                .setParameter("userId", userId)
+                .getResultList();
+        if (rows == null) {
+            return List.of();
+        }
+        return rows.stream().map(row -> new ExportedEpisodeRating(
+                (UUID) row[0],
+                (String) row[1],
+                ((Number) row[2]).intValue(),
+                ((Number) row[3]).intValue(),
+                toInstant(row[4])
+        )).toList();
+    }
+
+    @Override
     public void purgePersonalDataAndOrphans(UUID userId) {
         executeDelete("DELETE FROM discord_link_tokens WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM user_identities WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM notification_preferences WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM notifications WHERE user_id = :userId", userId);
+        executeDelete("DELETE FROM anime_episode_ratings WHERE user_id = :userId", userId);
+        executeDelete("DELETE FROM user_favorite_animes WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM anime_entries WHERE user_id = :userId", userId);
         executeDelete("DELETE FROM friendships WHERE requester_id = :userId OR addressee_id = :userId", userId);
         executeDelete("DELETE FROM user_blocks WHERE blocker_id = :userId OR blocked_id = :userId", userId);

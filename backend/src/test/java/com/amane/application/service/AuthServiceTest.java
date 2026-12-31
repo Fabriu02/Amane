@@ -173,11 +173,23 @@ class AuthServiceTest {
         );
         when(preferencesRepositoryPort.findByUserId(userId)).thenReturn(Optional.empty());
         when(userExportDataPort.findExportEntriesByUserId(userId)).thenReturn(List.of(entry));
+        when(userExportDataPort.findExportFavoritesByUserId(userId)).thenReturn(List.of(
+                new UserDataExport.ExportedFavoriteAnimeItem(1, entry.animeId(), "Sousou no Frieren", entry.externalIds())
+        ));
+        when(userExportDataPort.findExportEpisodeRatingsByUserId(userId)).thenReturn(List.of(
+                new UserDataExport.ExportedEpisodeRating(entry.animeId(), "Sousou no Frieren", 2, 9, NOW)
+        ));
 
         UserDataExport export = authService.exportUserData(userId);
         assertThat(export.exportedAt()).isEqualTo(NOW);
         assertThat(export.list()).hasSize(1);
         assertThat(export.list().getFirst().externalIds().malId()).isEqualTo("52991");
+        assertThat(export.favorites()).hasSize(1);
+        assertThat(export.favorites().getFirst().displayOrder()).isEqualTo(1);
+        assertThat(export.favorites().getFirst().animeId()).isEqualTo(entry.animeId());
+        assertThat(export.episodeRatings()).hasSize(1);
+        assertThat(export.episodeRatings().getFirst().episodeNumber()).isEqualTo(2);
+        assertThat(export.episodeRatings().getFirst().score()).isEqualTo(9);
 
         User pendingDeletion = authService.requestDeletion(userId, "Sakura01");
         assertThat(pendingDeletion.getAccountStatus()).isEqualTo(AccountStatus.PENDING_DELETION);

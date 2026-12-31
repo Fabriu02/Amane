@@ -20,6 +20,11 @@ public interface AnimeRepositoryPort {
 
     Optional<Anime> findById(UUID id);
 
+    /**
+     * Batch lookup returning hydrated animes keyed by ID (including studios for analytics, ADR-013).
+     */
+    Map<UUID, Anime> findByIds(Collection<UUID> ids);
+
     Optional<Anime> findByExternalId(String provider, String externalId);
 
     /**

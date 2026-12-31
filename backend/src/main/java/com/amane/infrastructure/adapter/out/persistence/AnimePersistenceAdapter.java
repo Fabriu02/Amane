@@ -25,11 +25,15 @@ import com.amane.infrastructure.adapter.out.persistence.repository.AnimeMetricsJ
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -71,6 +75,132 @@ public class AnimePersistenceAdapter implements AnimeRepositoryPort {
     @Override
     public Optional<Anime> findById(UUID id) {
         return animeJpaRepository.findById(id).map(entity -> hydrateAnime(entity, true));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Map<UUID, Anime> findByIds(Collection<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> idSet = ids.stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (idSet.isEmpty()) {
+            return Map.of();
+        }
+        List<AnimeJpaEntity> entities = animeJpaRepository.findAllById(idSet);
+        if (entities == null || entities.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> resolvedIds = entities.stream().map(AnimeJpaEntity::getId).toList();
+
+        Map<UUID, List<AnimeExternalIdJpaEntity>> externalIdsByAnime = new HashMap<>();
+        List<AnimeExternalIdJpaEntity> externalLinks = externalIdJpaRepository.findByAnimeIdIn(resolvedIds);
+        if (externalLinks != null) {
+            for (AnimeExternalIdJpaEntity link : externalLinks) {
+                externalIdsByAnime.computeIfAbsent(link.getAnimeId(), key -> new ArrayList<>()).add(link);
+            }
+        }
+
+        Map<UUID, List<AnimeTitle>> titlesByAnime = new HashMap<>();
+        List<?> titleRows = entityManager.createNativeQuery("""
+                SELECT anime_id, title, title_type, language_code
+                FROM anime_titles
+                WHERE anime_id IN (:animeIds)
+                """).setParameter("animeIds", resolvedIds).getResultList();
+        if (titleRows != null) {
+            for (Object rowObject : titleRows) {
+                if (rowObject instanceof Object[] row && row.length >= 4 && row[0] instanceof UUID animeId) {
+                    titlesByAnime.computeIfAbsent(animeId, key -> new ArrayList<>())
+                            .add(new AnimeTitle((String) row[1], TitleType.valueOf((String) row[2]), (String) row[3]));
+                }
+            }
+        }
+
+        Map<UUID, List<String>> genresByAnime = new HashMap<>();
+        List<?> genreRows = entityManager.createNativeQuery("""
+                SELECT ag.anime_id, g.name
+                FROM genres g
+                JOIN anime_genres ag ON ag.genre_id = g.id
+                WHERE ag.anime_id IN (:animeIds)
+                ORDER BY g.name ASC
+                """).setParameter("animeIds", resolvedIds).getResultList();
+        if (genreRows != null) {
+            for (Object rowObject : genreRows) {
+                if (rowObject instanceof Object[] row && row.length >= 2 && row[0] instanceof UUID animeId) {
+                    genresByAnime.computeIfAbsent(animeId, key -> new ArrayList<>()).add((String) row[1]);
+                }
+            }
+        }
+
+        Map<UUID, List<String>> studiosByAnime = new HashMap<>();
+        List<?> studioRows = entityManager.createNativeQuery("""
+                SELECT ast.anime_id, s.name
+                FROM studios s
+                JOIN anime_studios ast ON ast.studio_id = s.id
+                WHERE ast.anime_id IN (:animeIds)
+                ORDER BY s.name ASC
+                """).setParameter("animeIds", resolvedIds).getResultList();
+        if (studioRows != null) {
+            for (Object rowObject : studioRows) {
+                if (rowObject instanceof Object[] row && row.length >= 2 && row[0] instanceof UUID animeId) {
+                    studiosByAnime.computeIfAbsent(animeId, key -> new ArrayList<>()).add((String) row[1]);
+                }
+            }
+        }
+
+        Map<UUID, AnimeMetricsJpaEntity> metricsByAnime = new HashMap<>();
+        List<AnimeMetricsJpaEntity> metrics = metricsJpaRepository.findAllById(resolvedIds);
+        if (metrics != null) {
+            for (AnimeMetricsJpaEntity metric : metrics) {
+                metricsByAnime.put(metric.getAnimeId(), metric);
+            }
+        }
+
+        Map<UUID, Anime> result = new LinkedHashMap<>();
+        for (AnimeJpaEntity entity : entities) {
+            UUID animeId = entity.getId();
+            String anilistId = null;
+            String malId = null;
+            for (AnimeExternalIdJpaEntity ext : externalIdsByAnime.getOrDefault(animeId, List.of())) {
+                if (PROVIDER_ANILIST.equals(ext.getProvider())) {
+                    anilistId = ext.getExternalId();
+                } else if (PROVIDER_MAL.equals(ext.getProvider())) {
+                    malId = ext.getExternalId();
+                }
+            }
+            AnimeMetricsJpaEntity metricEntity = metricsByAnime.get(animeId);
+            RewatchMetric rewatchMetric = metricEntity == null
+                    ? RewatchMetric.empty()
+                    : toRewatchMetric(metricEntity);
+            AmaneScoreMetric amaneMetric = metricEntity == null
+                    ? AmaneScoreMetric.empty()
+                    : toAmaneScoreMetric(metricEntity);
+            result.put(animeId, new Anime(
+                    animeId,
+                    entity.getCanonicalTitle(),
+                    entity.getFormat(),
+                    entity.getTotalEpisodes(),
+                    entity.getDurationMinutes(),
+                    entity.getAiringStatus(),
+                    entity.getSeason(),
+                    entity.getSeasonYear() == null ? null : entity.getSeasonYear().intValue(),
+                    entity.getStartDate(),
+                    entity.getCoverImageUrl(),
+                    entity.getGlobalScore(),
+                    entity.getCatalogStatus(),
+                    entity.getLastSyncedAt(),
+                    new ExternalIds(anilistId, malId),
+                    titlesByAnime.getOrDefault(animeId, List.of()),
+                    genresByAnime.getOrDefault(animeId, List.of()),
+                    studiosByAnime.getOrDefault(animeId, List.of()),
+                    rewatchMetric,
+                    List.of(),
+                    amaneMetric
+            ));
+        }
+        return result;
     }
 
     @Override

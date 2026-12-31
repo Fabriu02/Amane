@@ -121,4 +121,27 @@ class TrackerPersistenceAdapterTest {
         );
         verify(query).executeUpdate();
     }
+
+    @Test
+    void findActiveFriendshipBetweenMapsRowAndHandlesEmptyResult() {
+        UUID friendshipId = UUID.randomUUID();
+        UUID requester = UUID.randomUUID();
+        UUID addressee = UUID.randomUUID();
+        Query query = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter(anyString(), any())).thenReturn(query);
+        when(query.getResultList()).thenReturn(
+                List.<Object[]>of(new Object[]{friendshipId, requester, addressee, "PENDING"})
+        );
+
+        var found = adapter.findActiveFriendshipBetween(requester, addressee);
+        assertThat(found).isPresent();
+        assertThat(found.get().id()).isEqualTo(friendshipId);
+        assertThat(found.get().requesterId()).isEqualTo(requester);
+        assertThat(found.get().addresseeId()).isEqualTo(addressee);
+        assertThat(found.get().status()).isEqualTo(com.amane.domain.model.FriendshipStatus.PENDING);
+
+        when(query.getResultList()).thenReturn(List.of());
+        assertThat(adapter.findActiveFriendshipBetween(requester, addressee)).isEmpty();
+    }
 }

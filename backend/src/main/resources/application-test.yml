@@ -7,3 +7,10 @@ spring:
   task:
     scheduling:
       enabled: false
+
+amane:
+  jikan:
+    base-url: https://api.jikan.moe/v4
+    connect-timeout: 3s
+    read-timeout: 4s
+    max-pages: 15

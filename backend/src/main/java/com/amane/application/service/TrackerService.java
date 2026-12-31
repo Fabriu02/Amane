@@ -5,11 +5,17 @@ import com.amane.domain.exception.ResourceNotFoundException;
 import com.amane.domain.model.AccountStatus;
 import com.amane.domain.model.Anime;
 import com.amane.domain.model.AnimeEntry;
+import com.amane.domain.model.FriendshipStatus;
+import com.amane.domain.model.ProfileSocialRelationship;
 import com.amane.domain.model.ProgressMode;
 import com.amane.domain.model.User;
 import com.amane.domain.model.Visibility;
 import com.amane.domain.model.WatchStatus;
+import com.amane.domain.policy.AffinityCompatibilityCalculator;
+import com.amane.domain.policy.AffinityCompatibilityCalculator.CompatibilityResult;
 import com.amane.domain.policy.PrivacyPolicy;
+import com.amane.domain.policy.ProfileAnalyticsCalculator;
+import com.amane.domain.policy.ProfileAnalyticsCalculator.EntryAnime;
 import com.amane.domain.port.in.tracker.AddAnimeToListUseCase;
 import com.amane.domain.port.in.tracker.DeleteAnimeEntryUseCase;
 import com.amane.domain.port.in.tracker.GetPublicUserProfileUseCase;
@@ -22,10 +28,16 @@ import com.amane.domain.port.out.AnimeRepositoryPort;
 import com.amane.domain.port.out.ClockPort;
 import com.amane.domain.port.out.IdGeneratorPort;
 import com.amane.domain.port.out.SocialRelationLookupPort;
+import com.amane.domain.port.out.SocialRelationLookupPort.ActiveFriendship;
+import com.amane.domain.port.out.UserFavoriteAnimeRepositoryPort;
 import com.amane.domain.port.out.UserRepositoryPort;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -48,20 +60,26 @@ public class TrackerService implements
 
     private static final int MAX_OPTIMISTIC_LOCK_RETRIES = 2;
 
+    private static final int MAX_RECENT_ACTIVITY = 5;
+
     private final AnimeEntryRepositoryPort entryRepositoryPort;
     private final AnimeRepositoryPort animeRepositoryPort;
     private final UserRepositoryPort userRepositoryPort;
     private final SocialRelationLookupPort socialRelationLookupPort;
+    private final UserFavoriteAnimeRepositoryPort userFavoriteAnimeRepositoryPort;
     private final IdGeneratorPort idGeneratorPort;
     private final ClockPort clockPort;
     private final TransactionOperations transactionOperations;
     private final PrivacyPolicy privacyPolicy = new PrivacyPolicy();
+    private final ProfileAnalyticsCalculator profileAnalyticsCalculator = new ProfileAnalyticsCalculator();
+    private final AffinityCompatibilityCalculator affinityCompatibilityCalculator = new AffinityCompatibilityCalculator();
 
     public TrackerService(
             AnimeEntryRepositoryPort entryRepositoryPort,
             AnimeRepositoryPort animeRepositoryPort,
             UserRepositoryPort userRepositoryPort,
             SocialRelationLookupPort socialRelationLookupPort,
+            UserFavoriteAnimeRepositoryPort userFavoriteAnimeRepositoryPort,
             IdGeneratorPort idGeneratorPort,
             ClockPort clockPort,
             TransactionOperations transactionOperations
@@ -70,6 +88,7 @@ public class TrackerService implements
         this.animeRepositoryPort = animeRepositoryPort;
         this.userRepositoryPort = userRepositoryPort;
         this.socialRelationLookupPort = socialRelationLookupPort;
+        this.userFavoriteAnimeRepositoryPort = userFavoriteAnimeRepositoryPort;
         this.idGeneratorPort = idGeneratorPort;
         this.clockPort = clockPort;
         this.transactionOperations = transactionOperations;
@@ -236,59 +255,128 @@ public class TrackerService implements
             throw new ResourceNotFoundException("USER_NOT_FOUND", "User not found.");
         }
 
-        boolean canViewStats = viewerId.equals(owner.getId())
-                || owner.getListVisibility() == Visibility.PUBLIC
-                || (owner.getListVisibility() == Visibility.FRIENDS_ONLY
-                        && socialRelationLookupPort.areAcceptedFriends(viewerId, owner.getId()));
+        boolean isSelf = viewerId.equals(owner.getId());
+        Optional<ActiveFriendship> activeFriendship = isSelf
+                ? Optional.empty()
+                : socialRelationLookupPort.findActiveFriendshipBetween(viewerId, owner.getId());
+        ProfileSocialRelationship relationship = isSelf
+                ? ProfileSocialRelationship.SELF
+                : resolveRelationship(viewerId, activeFriendship);
+        UUID friendshipId = resolveActiveFriendshipId(relationship, activeFriendship);
 
-        UserTrackerStatsView stats = canViewStats
-                ? computeTrackerStats(entryRepositoryPort.findAllByUserId(owner.getId()))
-                : UserTrackerStatsView.empty();
+        boolean canViewContent = isSelf
+                || owner.getListVisibility() == Visibility.PUBLIC
+                || (owner.getListVisibility() == Visibility.FRIENDS_ONLY && relationship == ProfileSocialRelationship.FRIENDS);
+
+        if (!canViewContent) {
+            return new PublicUserProfileView(
+                    owner.getUsername(),
+                    owner.getBio(),
+                    owner.getListVisibility(),
+                    owner.getCreatedAt(),
+                    false,
+                    UserTrackerStatsView.empty(),
+                    List.of(),
+                    List.of(),
+                    new ProfileSocialContextView(relationship, friendshipId, null, 0)
+            );
+        }
+
+        List<AnimeEntry> ownerEntries = safeList(entryRepositoryPort.findAllByUserId(owner.getId()));
+        Map<UUID, Anime> ownerAnimes = loadAnimes(ownerEntries);
+        List<EntryAnime> ownerPairs = pairEntries(ownerEntries, ownerAnimes);
+        UserTrackerStatsView stats = profileAnalyticsCalculator.calculate(ownerPairs);
+
+        List<Anime> favorites = safeList(userFavoriteAnimeRepositoryPort.findFavoriteAnimesByUserId(owner.getId()));
+        List<ProfileRecentActivityView> recentActivity = ownerEntries.stream()
+                .filter(entry -> ownerAnimes.containsKey(entry.getAnimeId()))
+                .sorted(Comparator.comparing(AnimeEntry::getUpdatedAt).reversed())
+                .limit(MAX_RECENT_ACTIVITY)
+                .map(entry -> new ProfileRecentActivityView(
+                        ownerAnimes.get(entry.getAnimeId()),
+                        entry.getStatus(),
+                        entry.getEpisodesWatched(),
+                        entry.getRewatchCount(),
+                        entry.getScore(),
+                        entry.getUpdatedAt()
+                ))
+                .toList();
+
+        Integer compatibilityPercent = null;
+        int sharedAnimesCount = 0;
+        if (!isSelf) {
+            List<AnimeEntry> viewerEntries = safeList(entryRepositoryPort.findAllByUserId(viewerId));
+            Map<UUID, Anime> viewerAnimes = loadAnimes(viewerEntries);
+            CompatibilityResult compatibility = affinityCompatibilityCalculator.calculate(
+                    pairEntries(viewerEntries, viewerAnimes),
+                    ownerPairs
+            );
+            compatibilityPercent = compatibility.compatibilityPercent();
+            sharedAnimesCount = compatibility.sharedAnimesCount();
+        }
 
         return new PublicUserProfileView(
                 owner.getUsername(),
                 owner.getBio(),
                 owner.getListVisibility(),
                 owner.getCreatedAt(),
-                stats
+                true,
+                stats,
+                favorites,
+                recentActivity,
+                new ProfileSocialContextView(relationship, friendshipId, compatibilityPercent, sharedAnimesCount)
         );
     }
 
-    private UserTrackerStatsView computeTrackerStats(List<AnimeEntry> entries) {
-        int watching = 0;
-        int completed = 0;
-        int planning = 0;
-        int episodes = 0;
-        int rewatches = 0;
-        long scoreSum = 0L;
-        int scoredCount = 0;
+    private ProfileSocialRelationship resolveRelationship(UUID viewerId, Optional<ActiveFriendship> active) {
+        if (active.isEmpty()) {
+            return ProfileSocialRelationship.NONE;
+        }
+        ActiveFriendship friendship = active.get();
+        if (friendship.status() == FriendshipStatus.ACCEPTED) {
+            return ProfileSocialRelationship.FRIENDS;
+        }
+        if (friendship.status() == FriendshipStatus.PENDING && viewerId.equals(friendship.requesterId())) {
+            return ProfileSocialRelationship.PENDING_OUTGOING;
+        }
+        if (friendship.status() == FriendshipStatus.PENDING && viewerId.equals(friendship.addresseeId())) {
+            return ProfileSocialRelationship.PENDING_INCOMING;
+        }
+        return ProfileSocialRelationship.NONE;
+    }
+
+    private UUID resolveActiveFriendshipId(ProfileSocialRelationship relationship, Optional<ActiveFriendship> active) {
+        if (relationship == ProfileSocialRelationship.SELF || relationship == ProfileSocialRelationship.NONE) {
+            return null;
+        }
+        return active.map(ActiveFriendship::id).orElse(null);
+    }
+
+    private Map<UUID, Anime> loadAnimes(List<AnimeEntry> entries) {
+        Set<UUID> animeIds = new LinkedHashSet<>();
         for (AnimeEntry entry : entries) {
-            switch (entry.getStatus()) {
-                case WATCHING -> watching++;
-                case COMPLETED -> completed++;
-                case PLANNING -> planning++;
-                default -> {
-                }
-            }
-            episodes += entry.getEpisodesWatched();
-            rewatches += entry.getRewatchCount();
-            if (entry.getScore() != null) {
-                scoreSum += entry.getScore();
-                scoredCount++;
+            animeIds.add(entry.getAnimeId());
+        }
+        if (animeIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Anime> loaded = animeRepositoryPort.findByIds(animeIds);
+        return loaded == null ? Map.of() : loaded;
+    }
+
+    private List<EntryAnime> pairEntries(List<AnimeEntry> entries, Map<UUID, Anime> animes) {
+        List<EntryAnime> pairs = new ArrayList<>(entries.size());
+        for (AnimeEntry entry : entries) {
+            Anime anime = animes.get(entry.getAnimeId());
+            if (anime != null) {
+                pairs.add(new EntryAnime(entry, anime));
             }
         }
-        BigDecimal meanScore = scoredCount == 0
-                ? null
-                : BigDecimal.valueOf(scoreSum).divide(BigDecimal.valueOf(scoredCount), 2, RoundingMode.HALF_UP);
-        return new UserTrackerStatsView(
-                entries.size(),
-                watching,
-                completed,
-                planning,
-                episodes,
-                rewatches,
-                meanScore
-        );
+        return pairs;
+    }
+
+    private static <T> List<T> safeList(List<T> list) {
+        return list == null ? List.of() : list;
     }
 
     private <T> T executeWithOptimisticLockRetry(Supplier<T> action) {

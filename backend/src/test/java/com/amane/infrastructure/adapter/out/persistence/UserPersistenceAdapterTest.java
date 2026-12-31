@@ -151,7 +151,47 @@ class UserPersistenceAdapterTest {
 
         adapter.purgePersonalDataAndOrphans(userId);
 
-        verify(entityManager, times(10)).createNativeQuery(anyString());
-        verify(query, times(10)).executeUpdate();
+        verify(entityManager, times(12)).createNativeQuery(anyString());
+        verify(query, times(12)).executeUpdate();
+    }
+
+    @Test
+    void mapsExportFavoritesOrderedForGdprExport() {
+        UUID userId = UUID.randomUUID();
+        UUID animeId = UUID.randomUUID();
+        Query query = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter("userId", userId)).thenReturn(query);
+        Object[] row = new Object[]{1, animeId, "Frieren", "154587", "52991"};
+        when(query.getResultList()).thenReturn(List.<Object[]>of(row));
+
+        var favorites = adapter.findExportFavoritesByUserId(userId);
+
+        assertThat(favorites).hasSize(1);
+        assertThat(favorites.getFirst().displayOrder()).isEqualTo(1);
+        assertThat(favorites.getFirst().animeId()).isEqualTo(animeId);
+        assertThat(favorites.getFirst().canonicalTitle()).isEqualTo("Frieren");
+        assertThat(favorites.getFirst().externalIds().anilistId()).isEqualTo("154587");
+        assertThat(favorites.getFirst().externalIds().malId()).isEqualTo("52991");
+    }
+
+    @Test
+    void mapsExportEpisodeRatingsForGdprExport() {
+        UUID userId = UUID.randomUUID();
+        UUID animeId = UUID.randomUUID();
+        Query query = mock(Query.class);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(query.setParameter("userId", userId)).thenReturn(query);
+        Object[] row = new Object[]{animeId, "Frieren", 3, 9, Timestamp.from(NOW)};
+        when(query.getResultList()).thenReturn(List.<Object[]>of(row));
+
+        var ratings = adapter.findExportEpisodeRatingsByUserId(userId);
+
+        assertThat(ratings).hasSize(1);
+        assertThat(ratings.getFirst().animeId()).isEqualTo(animeId);
+        assertThat(ratings.getFirst().canonicalTitle()).isEqualTo("Frieren");
+        assertThat(ratings.getFirst().episodeNumber()).isEqualTo(3);
+        assertThat(ratings.getFirst().score()).isEqualTo(9);
+        assertThat(ratings.getFirst().updatedAt()).isEqualTo(NOW);
     }
 }
