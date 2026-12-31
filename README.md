@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="./specs/requirements.md"><img src="https://img.shields.io/badge/Methodology-Spec--Driven%20Development%20(SDD)-8A2BE2" alt="SDD"></a>
-  <a href="./specs/architect.md"><img src="https://img.shields.io/badge/Status-V2.0%20Complete%20(Phases%200--5)-brightgreen" alt="Status"></a>
+  <a href="./specs/architect.md"><img src="https://img.shields.io/badge/Status-V2.1%20Complete%20(Phases%200--6)-brightgreen" alt="Status"></a>
   <a href="https://www.java.com"><img src="https://img.shields.io/badge/Backend-Java%2021%20%2F%20Spring%20Boot%203.4-orange" alt="Java 21 / Spring Boot 3.4"></a>
   <a href="./frontend/package.json"><img src="https://img.shields.io/badge/Frontend-React%2019%20%2F%20TypeScript%20%2F%20Vite-61DAFB" alt="React 19 / TypeScript"></a>
   <a href="./discord-bot/package.json"><img src="https://img.shields.io/badge/Discord%20Bot-Node.js%2022%20%2F%20discord.js%20v14-5865F2" alt="Discord Bot Node.js 22 / discord.js v14"></a>
@@ -58,21 +58,25 @@
 - **Official Multi-Client Discord Bot (`./discord-bot`):** Slash commands `/vincular`, `/viendo` (list + `+1` progress with autocomplete), `/recomendar`, and `/novedades`, authenticating via OAuth2 M2M (`client_credentials`, `ROLE_DISCORD_BOT`) + single-use SHA-256 link codes (`AMN-XXXXXX`, 10-minute TTL) and enforcing ephemeral privacy (`ephemeral: true`) by default in shared servers (`ADR-010`).
 - **Bidirectional MyAnimeList Import & Export (`ADR-011`):** Import `.xml`, `.xml.gz` (streaming anti-XXE & anti-gzip-bomb), or portable `.json` lists with L2-first lookup, batched AniList GraphQL `idMal_in` resolution (≤50 IDs/request within the 25 req/min budget), `UNLINKED` stub fallback so zero entries are lost, `SKIP`/`OVERWRITE` conflict policies, automatic `RN-004`/`RN-040` adaptation reporting (`MalImportReport`), and full `mal-xml` / `mal-json` export.
 
+#### 7. Experience V2.1: IMDb-Style Episode Ratings & Advanced Profile Analytics
+- **Hybrid Episode Catalog & IMDb / SeriesGraph Heatmap (`ADR-012`):** On-demand episode metadata via Jikan REST v4 (`malId`) with `Bucket4j` + `Resilience4j` and deterministic local fallback (`V004`), displaying official titles, air dates, `Filler` / `Recap` badges, interactive color-coded SeriesGraph heatmap, individual `1..10` ratings on aired episodes (`RN-044`), and real-time Bayesian community episode scores ($C = 5$, `RN-045`).
+- **Advanced User Profiles, Favorites Showcase & Taste Compatibility (`ADR-013`):** On-read analytics (total watch time in days/hours, 5-status proportional bar & completion rate, `1..10` score histogram, Top Genres, Top Studios, Format & Release Decade breakdowns), orderable showcase of up to 5 favorite anime (`RN-046`), direct friendship actions, deterministic `%` taste compatibility (`RN-047`), and recent tracker activity strictly respecting `RN-024..025` and silent `404` blocks (`RN-031`).
+
 ---
 
 ### Architecture & Methodology
 
 #### Spec-Driven Development (SDD)
 This project follows a strict **Spec-Driven Development** workflow:
-1. **Level 1 — Functional Spec (The WHAT):** [requirements.md](./specs/requirements.md) (`v2.0-final`, 43 business rules `RN-001..043`, V2.0 features `F-IMP-001..002` & `F-BOT-001..004`, `Given / When / Then` acceptance criteria).
+1. **Level 1 — Functional Spec (The WHAT):** [requirements.md](./specs/requirements.md) (`v2.1-final`, 47 business rules `RN-001..047`, V2.0/V2.1 features `F-IMP-001..002`, `F-BOT-001..004`, `F-TRK-008..009`, `F-PRF-001..003`, `Given / When / Then` acceptance criteria).
 2. **Level 2 — Architecture & Contracts (The HOW):**
-   - [architect.md](./specs/architect.md) (`v2.0-final`) — Hexagonal architecture, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ 3NF, Caffeine, Resilience4j, OIDC + M2M), ports, and multi-client flows.
-   - [openapi.yaml](./specs/openapi.yaml) — OpenAPI 3.1 API-First contract (`/api/v1`, `v1.3.0`) with RFC 9457 error handling.
-   - [ADR-001 to ADR-011](./specs/adr/) — Architectural Decision Records.
-   - [tasks.md](./specs/tasks.md) & [tasks/phase-5.md](./specs/tasks/phase-5.md) — Atomic TDD task breakdowns (`T-001..T-039`).
+   - [architect.md](./specs/architect.md) (`v2.1-final`) — Hexagonal architecture, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ 3NF, Caffeine, Resilience4j, OIDC + M2M), ports, and multi-client flows.
+   - [openapi.yaml](./specs/openapi.yaml) — OpenAPI 3.1 API-First contract (`/api/v1`, `v1.4.0`) with RFC 9457 error handling.
+   - [ADR-001 to ADR-013](./specs/adr/) — Architectural Decision Records.
+   - [tasks.md](./specs/tasks.md), [tasks/phase-5.md](./specs/tasks/phase-5.md) & [tasks/phase-6.md](./specs/tasks/phase-6.md) — Atomic TDD task breakdowns (`T-001..T-045`).
 3. **Level 3 — Implementation & Quality Gates:**
-   - **Backend (`./backend`):** Java 21 / Spring Boot 3.4 — 189 automated tests (JUnit 5, Testcontainers PostgreSQL 16, WireMock, `ArchUnit` hexagonal isolation, JaCoCo ≥90% domain/application & ≥80% global).
-   - **Web App (`./frontend`):** React 19 / TypeScript / Vite 6 / Tailwind CSS v4 — 18 Vitest suites/tests + production bundle verification.
+   - **Backend (`./backend`):** Java 21 / Spring Boot 3.4 — 273 automated tests (JUnit 5, Testcontainers PostgreSQL 16, WireMock, `ArchUnit` hexagonal isolation, JaCoCo ≥90% domain/application & ≥80% global).
+   - **Web App (`./frontend`):** React 19 / TypeScript / Vite 6 / Tailwind CSS v4 — 27 Vitest tests + production bundle verification.
    - **Official Discord Bot (`./discord-bot`):** Node.js 22 LTS / TypeScript strict ESM (`NodeNext`) / `discord.js` v14 — 50 Vitest unit & privacy tests.
 
 #### Hexagonal Architecture & API-First
@@ -121,14 +125,16 @@ flowchart LR
     F2 --> F3["Phase 3: Tracker & Social V1.0"]
     F3 --> F4["Phase 4: Discovery, News & Metrics"]
     F4 --> F5["Phase 5: Ecosystem V2.0 (Discord Bot, MAL Import)"]
+    F5 --> F6["Phase 6: Experience V2.1 (Profile Analytics & IMDb Episodes)"]
 ```
 
-- **[x] Phase 0 — Formal Specification (SDD I):** `requirements.md` with 43 business rules and zero TBDs.
-- **[x] Phase 1 — Architecture & Contracts (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1), `ADR-001..008`, and `tasks.md`.
-- **[x] Phase 2 — Core Backend (Java 21 / Spring Boot):** Pure domain, PostgreSQL 3NF schema (`V001..V003`), AniList adapter with resilience, OIDC security, and 189 automated tests passing with JaCoCo gates.
+- **[x] Phase 0 — Formal Specification (SDD I):** `requirements.md` with 47 business rules and zero TBDs.
+- **[x] Phase 1 — Architecture & Contracts (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1 `v1.4.0`), `ADR-001..013`, and `tasks.md`.
+- **[x] Phase 2 — Core Backend (Java 21 / Spring Boot):** Pure domain, PostgreSQL 3NF schema (`V001..V004`), AniList & Jikan v4 adapters with resilience, OIDC security, and 273 automated tests passing with JaCoCo gates.
 - **[x] Phase 3 — Tracker & Social UI V1.0:** React 19 + TypeScript minimalist web interface, live L2-first autocomplete, genre filtering across catalog and lists, dedicated user profiles, inline episode progress input, recommendation inbox, and notifications.
 - **[x] Phase 4 — Discovery & Community Metrics:** Bilingual ES/EN affinity explanations, idempotent sequel detection (`V002`), Micrometer metrics, and Bayesian Amane Community Top (`ADR-009`).
 - **[x] Phase 5 — Ecosystem V2.0:** Official multi-client Discord Bot (`/vincular`, `/viendo`, `/recomendar`, `/novedades` with OAuth2 M2M & ephemeral privacy, `ADR-010`) and bidirectional MyAnimeList `.xml` / `.xml.gz` / `.json` import & export (`ADR-011`).
+- **[x] Phase 6 — Experience V2.1:** Hybrid episode catalog & IMDb/SeriesGraph per-episode heatmap and `1..10` Bayesian ratings (`ADR-012`), plus advanced profile analytics, orderable Top 5 Favorites showcase, and friend taste compatibility (`ADR-013`).
 
 ---
 
@@ -175,21 +181,25 @@ flowchart LR
 - **Bot Oficial Multi-Cliente de Discord (`./discord-bot`):** Comandos Slash `/vincular`, `/viendo` (listado + avance `+1` con autocompletado), `/recomendar` y `/novedades`, autenticando mediante OAuth2 M2M (`client_credentials`, `ROLE_DISCORD_BOT`) + códigos efímeros SHA-256 de un solo uso (`AMN-XXXXXX`, TTL de 10 min) y respuestas efímeras (`ephemeral: true`) por defecto en canales compartidos (`ADR-010`).
 - **Importación y Exportación Bidireccional MyAnimeList (`ADR-011`):** Importación de listas `.xml`, `.xml.gz` (streaming con protección anti-XXE y anti-gzip-bomb) y `.json` portable con resolución L2-First, consulta por lotes GraphQL `idMal_in` a AniList (≤50 IDs/request respetando las 25 req/min), fallback `UNLINKED` sin pérdida de obras, políticas `SKIP`/`OVERWRITE`, reporte detallado de adaptaciones `RN-004`/`RN-040` (`MalImportReport`) y exportación `mal-xml` / `mal-json`.
 
+#### 7. Experiencia V2.1: Puntuación de Episodios estilo IMDb y Perfil Analítico Avanzado
+- **Catálogo Híbrido de Episodios y Mapa de Calor estilo IMDb / SeriesGraph (`ADR-012`):** Hidratación por demanda vía Jikan REST v4 (`malId`) con `Bucket4j` + `Resilience4j` y fallback local determinístico (`V004`), mostrando títulos oficiales, fechas de emisión, badges `Filler` / `Recap`, mapa de calor cromático interactivo, calificación individual `1..10` en capítulos emitidos (`RN-044`) y media comunitaria bayesiana en tiempo real ($C = 5$, `RN-045`).
+- **Perfil Avanzado, Vitrina de Favoritos y Compatibilidad de Gustos (`ADR-013`):** Analíticas *on-read* (tiempo total visto en días/horas, distribución proporcional de los 5 estados y tasa de finalización, histograma de notas `1..10`, Top Géneros, Top Estudios, formatos y décadas), vitrina ordenable de hasta 5 animes favoritos (`RN-046`), acciones directas de amistad, porcentaje determinístico de compatibilidad de gustos (`RN-047`) y actividad reciente respetando `RN-024..025` y bloqueos silenciosos `404` (`RN-031`).
+
 ---
 
 ### Arquitectura y Metodología
 
 #### Spec-Driven Development (SDD)
 Este proyecto sigue una metodología estricta de **desarrollo guiado por especificaciones**:
-1. **Nivel 1 — Especificación Funcional (El QUÉ):** [requirements.md](./specs/requirements.md) (`v2.0-final`, 43 reglas de negocio `RN-001..043`, capacidades V2.0 `F-IMP-001..002` y `F-BOT-001..004`, y criterios `Given / When / Then`).
+1. **Nivel 1 — Especificación Funcional (El QUÉ):** [requirements.md](./specs/requirements.md) (`v2.1-final`, 47 reglas de negocio `RN-001..047`, capacidades V2.0/V2.1 `F-IMP-001..002`, `F-BOT-001..004`, `F-TRK-008..009`, `F-PRF-001..003`, y criterios `Given / When / Then`).
 2. **Nivel 2 — Arquitectura y Contratos (El CÓMO):**
-   - [architect.md](./specs/architect.md) (`v2.0-final`) — Arquitectura hexagonal, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ en 3FN, Caffeine, Resilience4j, OIDC + M2M), puertos y flujos multi-cliente.
-   - [openapi.yaml](./specs/openapi.yaml) — Contrato API-First OpenAPI 3.1 (`/api/v1`, `v1.3.0`) con manejo de errores RFC 9457.
-   - [ADR-001 a ADR-011](./specs/adr/) — Architectural Decision Records.
-   - [tasks.md](./specs/tasks.md) y [tasks/phase-5.md](./specs/tasks/phase-5.md) — Desgloses atómicos TDD (`T-001..T-039`).
+   - [architect.md](./specs/architect.md) (`v2.1-final`) — Arquitectura hexagonal, stack (Java 21, Spring Boot 3.4+, PostgreSQL 16+ en 3FN, Caffeine, Resilience4j, OIDC + M2M), puertos y flujos multi-cliente.
+   - [openapi.yaml](./specs/openapi.yaml) — Contrato API-First OpenAPI 3.1 (`/api/v1`, `v1.4.0`) con manejo de errores RFC 9457.
+   - [ADR-001 a ADR-013](./specs/adr/) — Architectural Decision Records.
+   - [tasks.md](./specs/tasks.md), [tasks/phase-5.md](./specs/tasks/phase-5.md) y [tasks/phase-6.md](./specs/tasks/phase-6.md) — Desgloses atómicos TDD (`T-001..T-045`).
 3. **Nivel 3 — Implementación y Gates de Calidad:**
-   - **Backend (`./backend`):** Java 21 / Spring Boot 3.4 — 189 tests automatizados (JUnit 5, Testcontainers PostgreSQL 16, WireMock, aislamiento hexagonal con `ArchUnit` y cobertura JaCoCo ≥90% dominio/aplicación y ≥80% global).
-   - **Web App (`./frontend`):** React 19 / TypeScript / Vite 6 / Tailwind CSS v4 — 18 tests en Vitest + build productivo verificado.
+   - **Backend (`./backend`):** Java 21 / Spring Boot 3.4 — 273 tests automatizados (JUnit 5, Testcontainers PostgreSQL 16, WireMock, aislamiento hexagonal con `ArchUnit` y cobertura JaCoCo ≥90% dominio/aplicación y ≥80% global).
+   - **Web App (`./frontend`):** React 19 / TypeScript / Vite 6 / Tailwind CSS v4 — 27 tests en Vitest + build productivo verificado.
    - **Bot Oficial de Discord (`./discord-bot`):** Node.js 22 LTS / TypeScript ESM estricto (`NodeNext`) / `discord.js` v14 — 50 tests unitarios y de privacidad en Vitest.
 
 #### Arquitectura Hexagonal & Enfoque API-First
@@ -238,14 +248,16 @@ flowchart LR
     F2 --> F3["Fase 3: Tracker y Capa Social V1.0"]
     F3 --> F4["Fase 4: Descubrimiento y Métricas"]
     F4 --> F5["Fase 5: Ecosistema V2.0 (Bot Discord, Import MAL)"]
+    F5 --> F6["Fase 6: Experiencia V2.1 (Perfil Analítico & Episodios IMDb)"]
 ```
 
-- **[x] Fase 0 — Especificación Formal (SDD I):** `requirements.md` con 43 reglas de negocio y cero TBDs.
-- **[x] Fase 1 — Diseño de Arquitectura y Contratos (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1), `ADR-001..008` y `tasks.md`.
-- **[x] Fase 2 — Implementación del Core Backend (Java 21 / Spring Boot):** Dominio puro, esquema PostgreSQL 3FN (`V001..V003`), adaptador AniList resiliente, seguridad OIDC y 189 tests automatizados con cobertura JaCoCo verificada.
+- **[x] Fase 0 — Especificación Formal (SDD I):** `requirements.md` con 47 reglas de negocio y cero TBDs.
+- **[x] Fase 1 — Diseño de Arquitectura y Contratos (SDD II):** `architect.md`, `openapi.yaml` (OpenAPI 3.1 `v1.4.0`), `ADR-001..013` y `tasks.md`.
+- **[x] Fase 2 — Implementación del Core Backend (Java 21 / Spring Boot):** Dominio puro, esquema PostgreSQL 3FN (`V001..V004`), adaptadores AniList y Jikan v4 resilientes, seguridad OIDC y 273 tests automatizados con cobertura JaCoCo verificada.
 - **[x] Fase 3 — Interfaz de Usuario V1.0:** Web minimalista en React 19 + TypeScript, autocompletado en vivo L2-first, filtros por género en catálogo y listas, perfiles dedicados, edición numérica directa de episodios, buzón social y notificaciones.
 - **[x] Fase 4 — Descubrimiento y Métricas Comunitarias:** Explicabilidad bilingüe ES/EN, detección idempotente de secuelas (`V002`), métricas Micrometer y Top Comunitario Bayesiano de Amane (`ADR-009`).
 - **[x] Fase 5 — Ecosistema V2.0:** Bot oficial multi-cliente de Discord (`/vincular`, `/viendo`, `/recomendar`, `/novedades` con OAuth2 M2M y privacidad efímera, `ADR-010`) e importación/exportación bidireccional MyAnimeList `.xml` / `.xml.gz` / `.json` (`ADR-011`).
+- **[x] Fase 6 — Experiencia V2.1:** Catálogo híbrido de episodios + mapa de calor estilo IMDb/SeriesGraph y calificaciones bayesianas `1..10` (`ADR-012`), junto con perfil analítico avanzado, vitrina ordenable de 5 favoritos y compatibilidad de gustos entre amigos (`ADR-013`).
 
 ---
 

@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, Send } from 'lucide-react';
+import { Check, Plus, Send, Star } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
+import { ApiError } from '../api/mockApi';
 import type { AiringStatus, WatchStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { AnimeCard } from '../components/AnimeCard';
+import { AnimeEpisodesSection } from '../components/AnimeEpisodesSection';
 import { CoverImage } from '../components/CoverImage';
 import { DetailSkeleton } from '../components/Skeletons';
 import {
@@ -35,6 +37,7 @@ export function AnimeDetailPage() {
 
   const [selectedStatus, setSelectedStatus] = useState<WatchStatus>('PLANNING');
   const [adding, setAdding] = useState(false);
+  const [togglingFavorite, setTogglingFavorite] = useState(false);
   const [showRecPanel, setShowRecPanel] = useState(false);
   const [recFriend, setRecFriend] = useState('');
   const [recReason, setRecReason] = useState('');
@@ -53,7 +56,15 @@ export function AnimeDetailPage() {
     enabled: user?.accountStatus === 'ACTIVE',
   });
 
+  const { data: myFavorites } = useQuery({
+    queryKey: ['my-favorites'],
+    queryFn: () => api.getMyFavoriteAnimes(),
+    enabled: user?.accountStatus === 'ACTIVE',
+  });
+
   const existingEntry = myList?.content.find((e) => e.anime.id === animeId);
+  const favoriteIds = myFavorites?.items.map((item) => item.id) ?? [];
+  const isFavorite = Boolean(anime && favoriteIds.includes(anime.id));
   const canComplete = anime?.airingStatus === 'FINISHED' && anime?.totalEpisodes !== null;
 
   // Validación en tiempo real (DdS Componentes de Entrada pág. 16)
@@ -75,6 +86,37 @@ export function AnimeDetailPage() {
       notify(err instanceof Error ? err.message : t.addToListError, 'error');
     } finally {
       setAdding(false);
+    }
+  }
+
+  async function handleToggleFavorite() {
+    if (!anime || togglingFavorite) return;
+    if (!isFavorite && favoriteIds.length >= 5) {
+      notify(t.favoriteLimitToast, 'error');
+      return;
+    }
+    const nextIds = isFavorite
+      ? favoriteIds.filter((id) => id !== anime.id)
+      : [...favoriteIds, anime.id];
+    setTogglingFavorite(true);
+    try {
+      await api.updateMyFavoriteAnimes(nextIds);
+      await queryClient.invalidateQueries({ queryKey: ['my-favorites'] });
+      await queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+      notify(
+        formatMessage(isFavorite ? t.favoriteRemovedToast : t.favoriteAddedToast, {
+          title: formatTitle(anime),
+        }),
+        'success',
+      );
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.errorCode === 'FAVORITES_LIMIT_EXCEEDED') {
+        notify(t.favoriteLimitToast, 'error');
+      } else {
+        notify(err instanceof Error ? err.message : t.favoriteError, 'error');
+      }
+    } finally {
+      setTogglingFavorite(false);
     }
   }
 
@@ -250,6 +292,23 @@ export function AnimeDetailPage() {
                     )}
 
                     <Button
+                      variant={isFavorite ? 'primary' : 'secondary'}
+                      loading={togglingFavorite}
+                      loadingText={t.saving}
+                      aria-pressed={isFavorite}
+                      aria-label={formatMessage(t.favoriteButtonAria, { title: shownTitle })}
+                      leftIcon={
+                        <Star
+                          className={`h-4 w-4 ${isFavorite ? 'fill-white text-white' : 'text-amber-400'}`}
+                          aria-hidden="true"
+                        />
+                      }
+                      onClick={() => void handleToggleFavorite()}
+                    >
+                      {isFavorite ? t.favoriteButtonActive : t.favoriteButtonAdd}
+                    </Button>
+
+                    <Button
                       variant="secondary"
                       leftIcon={<Send className="h-4 w-4" />}
                       onClick={() => {
@@ -322,6 +381,8 @@ export function AnimeDetailPage() {
               )}
             </div>
           </div>
+
+          <AnimeEpisodesSection anime={anime} />
 
           {anime.sequels.length > 0 && (
             <section className="space-y-6 pt-4">

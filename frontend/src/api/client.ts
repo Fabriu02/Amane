@@ -4,6 +4,8 @@ import type {
   AnimeDetail,
   AnimeEntryPage,
   AnimeEntryResponse,
+  AnimeEpisodeItem,
+  AnimeEpisodesOverviewResponse,
   AnimeFormat,
   AnimeSearchPage,
   BlockedUserResponse,
@@ -16,6 +18,7 @@ import type {
   DiscordLinkTokenResponse,
   DiscoveryResponse,
   ExportedMalListFile,
+  FavoriteAnimesResponse,
   FriendshipFilter,
   FriendshipPage,
   FriendshipResponse,
@@ -181,6 +184,42 @@ export const api = {
 
   getAnimeById: (animeId: string) =>
     isMockMode() ? mockApi.getAnimeById(animeId) : request<AnimeDetail>(`/animes/${animeId}`),
+
+  getAnimeEpisodes: (animeId: string, page = 0, size = 25) =>
+    isMockMode()
+      ? mockApi.getAnimeEpisodes(animeId, page, size)
+      : request<AnimeEpisodesOverviewResponse>(
+          `/animes/${encodeURIComponent(animeId)}/episodes?page=${page}&size=${size}`,
+        ),
+
+  rateAnimeEpisode: (animeId: string, episodeNumber: number, score: number) =>
+    isMockMode()
+      ? mockApi.rateAnimeEpisode(animeId, episodeNumber, score)
+      : request<AnimeEpisodeItem>(
+          `/animes/${encodeURIComponent(animeId)}/episodes/${episodeNumber}/rating`,
+          { method: 'PUT', body: JSON.stringify({ score }) },
+        ),
+
+  deleteAnimeEpisodeRating: (animeId: string, episodeNumber: number) =>
+    isMockMode()
+      ? mockApi.deleteAnimeEpisodeRating(animeId, episodeNumber)
+      : request<AnimeEpisodeItem>(
+          `/animes/${encodeURIComponent(animeId)}/episodes/${episodeNumber}/rating`,
+          { method: 'DELETE' },
+        ),
+
+  getMyFavoriteAnimes: () =>
+    isMockMode()
+      ? mockApi.getMyFavoriteAnimes()
+      : request<FavoriteAnimesResponse>('/me/favorites'),
+
+  updateMyFavoriteAnimes: (animeIds: string[]) =>
+    isMockMode()
+      ? mockApi.updateMyFavoriteAnimes(animeIds)
+      : request<FavoriteAnimesResponse>('/me/favorites', {
+          method: 'PUT',
+          body: JSON.stringify({ animeIds }),
+        }),
 
   getTrending: () =>
     isMockMode() ? mockApi.getTrending() : request<CatalogFeedResponse>('/catalog/trending'),

@@ -44,7 +44,7 @@
 
 ## Bloque 3 — Frontend Web V2.1: Mapa de Calor de Episodios IMDb y Perfil Analítico (`F-TRK-008..009`, `F-PRF-001..003`)
 
-- [ ] **T-043 — Sección de Episodios estilo IMDb / SeriesGraph y Puntuación `1..10` en `AnimeDetailPage` (`ES/EN`):**
+- [x] **T-043 — Sección de Episodios estilo IMDb / SeriesGraph y Puntuación `1..10` en `AnimeDetailPage` (`ES/EN`):**
   - **Requisitos / Invariantes:** `F-TRK-008..009`, `RN-044..045`, `ADR-009`, `ADR-012`.
   - **Alcance (`Amane/frontend/`):**
     - Extender `src/api/types.ts`, `src/api/client.ts` y `src/api/mockApi.ts` con paridad 1:1 para `getAnimeEpisodes`, `rateAnimeEpisode`, `deleteAnimeEpisodeRating`, `getMyFavoriteAnimes` y `updateMyFavoriteAnimes` (con datos realistas de episodios, fillers y puntuaciones en `mockApi.ts`).
@@ -55,7 +55,7 @@
   - **Criterio `Given / When / Then`:**
     - *Given* el usuario en `/anime/:animeId`, *When* consulta la sección de episodios y califica un episodio emitido con `10`, *Then* el mapa de calor y la fila del capítulo reflejan la nueva puntuación comunitaria y personal inmediatamente.
 
-- [ ] **T-044 — Rediseño de `ProfilePage` con Panel de Estadísticas Avanzadas, Vitrina de Favoritos y Perfil Social (`ES/EN`):**
+- [x] **T-044 — Rediseño de `ProfilePage` con Panel de Estadísticas Avanzadas, Vitrina de Favoritos y Perfil Social (`ES/EN`):**
   - **Requisitos / Invariantes:** `F-PRF-001..003`, `RN-024..025`, `RN-031`, `RN-046..047`, `ADR-013`.
   - **Alcance (`Amane/frontend/`):**
     - Rediseñar `ProfilePage` manteniendo la estética minimalista dark/crimson de Amane:
@@ -70,7 +70,7 @@
 
 ## Bloque 4 — Verificación Integral Multi-Gate y Cierre de Fase 6
 
-- [ ] **T-045 — Verificación E2E en 4 gates (`sdd-verify`) y cierre documental V2.1 (`sdd-phase-close`):**
+- [x] **T-045 — Verificación E2E en 4 gates (`sdd-verify`) y cierre documental V2.1 (`sdd-phase-close`):**
   - **Requisitos / Invariantes:** `F-TRK-008..009`, `F-PRF-001..003`, `RN-044..047`, `ADR-008`, `ADR-012`, `ADR-013`.
   - **Alcance:**
     - Ejecutar `.agents/skills/sdd-verify/scripts/verify-all.ps1` validando los 4 gates (`specs` OpenAPI `v1.4.0` con 0 TBDs, `frontend`, `discord-bot` sin regresiones aditivas y `backend` Maven + `ArchUnit` + `JaCoCo`).

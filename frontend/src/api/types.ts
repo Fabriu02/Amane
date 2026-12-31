@@ -41,6 +41,36 @@ export interface CurrentUserProfile {
   scheduledDeletionAt: string | null;
 }
 
+export interface ScoreBucketItem {
+  score: number;
+  count: number;
+}
+
+export interface GenreStatItem {
+  genre: string;
+  count: number;
+  minutesWatched: number;
+  meanScore: number | null;
+}
+
+export interface StudioStatItem {
+  studio: string;
+  count: number;
+  meanScore: number | null;
+}
+
+export interface FormatStatItem {
+  format: AnimeFormat;
+  count: number;
+  minutesWatched: number;
+}
+
+export interface ReleaseDecadeStatItem {
+  decade: string;
+  count: number;
+  meanScore: number | null;
+}
+
 export interface UserTrackerStats {
   totalEntries: number;
   watchingCount: number;
@@ -49,6 +79,39 @@ export interface UserTrackerStats {
   totalEpisodesWatched: number;
   totalRewatches: number;
   meanScore: number | null;
+  onHoldCount?: number;
+  droppedCount?: number;
+  scoredEntriesCount?: number;
+  totalMinutesWatched?: number;
+  completionRatePercent?: number | null;
+  scoreDistribution?: ScoreBucketItem[];
+  topGenres?: GenreStatItem[];
+  topStudios?: StudioStatItem[];
+  formatBreakdown?: FormatStatItem[];
+  releaseYearBreakdown?: ReleaseDecadeStatItem[];
+}
+
+export type ProfileSocialRelationship =
+  | 'SELF'
+  | 'NONE'
+  | 'FRIENDS'
+  | 'PENDING_OUTGOING'
+  | 'PENDING_INCOMING';
+
+export interface ProfileSocialContext {
+  relationship: ProfileSocialRelationship;
+  friendshipId: string | null;
+  compatibilityPercent: number | null;
+  sharedAnimesCount: number;
+}
+
+export interface ProfileRecentActivityItem {
+  anime: AnimeSummary;
+  status: WatchStatus;
+  episodesWatched: number;
+  rewatchCount: number;
+  score: number | null;
+  updatedAt: string;
 }
 
 export interface PublicUserProfile {
@@ -56,7 +119,15 @@ export interface PublicUserProfile {
   bio: string | null;
   listVisibility: Visibility;
   createdAt: string;
+  canViewContent?: boolean;
   stats: UserTrackerStats;
+  favorites?: AnimeSummary[];
+  recentActivity?: ProfileRecentActivityItem[];
+  socialContext?: ProfileSocialContext;
+}
+
+export interface FavoriteAnimesResponse {
+  items: AnimeSummary[];
 }
 
 export interface NotificationPreferences {
@@ -107,6 +178,63 @@ export interface AnimeDetail extends AnimeSummary {
   rewatchMetric: RewatchMetric;
   amaneMetric?: AmaneScoreMetric;
   sequels: AnimeSummary[];
+}
+
+export type EpisodeConfidenceLabel = 'IN_CALIBRATION' | 'REPRESENTATIVE_SAMPLE';
+
+export interface AnimeEpisodeItem {
+  episodeNumber: number;
+  title: string | null;
+  romanjiTitle: string | null;
+  airedDate: string | null;
+  aired: boolean;
+  isFiller: boolean;
+  isRecap: boolean;
+  communityScore: number | null;
+  voteCount: number;
+  confidenceLabel: EpisodeConfidenceLabel | null;
+  externalScore: number | null;
+  userScore: number | null;
+}
+
+export interface AnimeEpisodeHeatmapCell {
+  episodeNumber: number;
+  title: string | null;
+  aired: boolean;
+  isFiller: boolean;
+  isRecap: boolean;
+  communityScore: number | null;
+  voteCount: number;
+  confidenceLabel: EpisodeConfidenceLabel | null;
+  externalScore: number | null;
+  userScore: number | null;
+}
+
+export interface AnimeEpisodesSummary {
+  totalEpisodes: number | null;
+  knownEpisodesCount: number;
+  airedEpisodesCount: number;
+  ratedEpisodesCount: number;
+  highestRatedEpisodeNumber: number | null;
+  highestRatedEpisodeScore: number | null;
+  lowestRatedEpisodeNumber: number | null;
+  lowestRatedEpisodeScore: number | null;
+  catalogDegraded: boolean;
+}
+
+export interface AnimeEpisodePage {
+  content: AnimeEpisodeItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface AnimeEpisodesOverviewResponse {
+  animeId: string;
+  summary: AnimeEpisodesSummary;
+  heatmap: AnimeEpisodeHeatmapCell[];
+  page: AnimeEpisodePage;
 }
 
 export interface AnimeSearchPage {
@@ -262,6 +390,19 @@ export interface UserDataExport {
     rewatchCount: number;
     score: number | null;
     notes: string | null;
+    updatedAt: string;
+  }>;
+  favorites?: Array<{
+    displayOrder: number;
+    animeId: string;
+    canonicalTitle: string;
+    externalIds: ExternalIds;
+  }>;
+  episodeRatings?: Array<{
+    animeId: string;
+    canonicalTitle: string;
+    episodeNumber: number;
+    score: number;
     updatedAt: string;
   }>;
 }
