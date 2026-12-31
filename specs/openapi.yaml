@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Amane API
-  version: 1.3.0
-  summary: API REST de Amane (Anime Tracker & Discovery — Ecosistema V2.0)
+  version: 1.4.0
+  summary: API REST de Amane (Anime Tracker & Discovery — Experiencia V2.1)
   description: >-
-    Contrato API-First de Amane (v1). Cumple con requirements.md v2.0-final (43 RN-xxx),
-    architect.md v2.0-final y ADR-001 a ADR-011. Todas las fechas/horas se intercambian en UTC
+    Contrato API-First de Amane (v1). Cumple con requirements.md v2.1-final (47 RN-xxx),
+    architect.md v2.1-final y ADR-001 a ADR-013. Todas las fechas/horas se intercambian en UTC
     (ISO-8601 con sufijo Z), los identificadores de recurso son UUIDv7 y los errores siguen RFC 9457.
     Los endpoints protegidos aceptan delegación M2M mediante la cabecera X-Discord-User-Id únicamente
     cuando el JWT OIDC autenticado pertenece al cliente confidencial amane-discord-bot (ROLE_DISCORD_BOT, ADR-010).
@@ -159,10 +159,10 @@ paths:
     get:
       tags: [Auth & Profile]
       operationId: exportUserData
-      summary: Exportar copia completa de datos personales en JSON (F-AUTH-006, RN-023, ADR-002)
+      summary: Exportar copia completa de datos personales en JSON (F-AUTH-006, RN-023, ADR-002, ADR-012, ADR-013)
       responses:
         '200':
-          description: Archivo JSON portable con perfil, preferencias y lista completa con externalIds
+          description: Archivo JSON portable con perfil, preferencias, favoritos, lista completa y calificaciones de episodios
           content:
             application/json:
               schema:
@@ -171,6 +171,50 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /me/favorites:
+    get:
+      tags: [Auth & Profile]
+      operationId: getMyFavoriteAnimes
+      summary: Obtener la vitrina ordenada de animes favoritos del usuario autenticado (F-PRF-002, RN-046, ADR-013)
+      responses:
+        '200':
+          description: Lista ordenada (0 a 5) de animes favoritos del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteAnimesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Auth & Profile]
+      operationId: updateMyFavoriteAnimes
+      summary: Actualizar y reordenar la vitrina de hasta 5 animes favoritos del perfil (F-PRF-002, RN-046, ADR-013)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFavoriteAnimesRequest'
+      responses:
+        '200':
+          description: Vitrina de favoritos actualizada en el orden especificado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteAnimesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
 
   /me/discord-link:
     get:
@@ -331,6 +375,89 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnimeDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /animes/{animeId}/episodes:
+    get:
+      tags: [Catalog & News]
+      operationId: getAnimeEpisodes
+      summary: Obtener mapa de calor estilo IMDb y listado paginado de episodios de un anime (F-TRK-008, RN-044..045, ADR-012)
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+        - $ref: '#/components/parameters/PageParam'
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: Resumen analítico, mapa de calor completo de la serie y página detallada de episodios
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEpisodesOverviewResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /animes/{animeId}/episodes/{episodeNumber}/rating:
+    put:
+      tags: [Tracker]
+      operationId: rateAnimeEpisode
+      summary: Calificar o actualizar la puntuación (1 a 10) de un episodio emitido (F-TRK-009, RN-004, RN-044..045, ADR-012)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+        - $ref: '#/components/parameters/EpisodeNumberPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateAnimeEpisodeRequest'
+      responses:
+        '200':
+          description: Episodio actualizado con el nuevo score comunitario bayesiano recalculado en tiempo real
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEpisodeItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Tracker]
+      operationId: deleteAnimeEpisodeRating
+      summary: Eliminar la calificación personal del usuario sobre un episodio (F-TRK-009, RN-044..045, ADR-012)
+      parameters:
+        - $ref: '#/components/parameters/AnimeIdPath'
+        - $ref: '#/components/parameters/EpisodeNumberPath'
+      responses:
+        '200':
+          description: Calificación eliminada y score comunitario del episodio recalculado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimeEpisodeItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1249,6 +1376,14 @@ components:
       schema:
         type: string
         format: uuid
+    EpisodeNumberPath:
+      name: episodeNumber
+      in: path
+      required: true
+      description: Número entero positivo del episodio (1..N)
+      schema:
+        type: integer
+        minimum: 1
     UsernamePath:
       name: username
       in: path
@@ -1501,12 +1636,170 @@ components:
           type: integer
         planningCount:
           type: integer
+        onHoldCount:
+          type: integer
+          default: 0
+        droppedCount:
+          type: integer
+          default: 0
+        scoredEntriesCount:
+          type: integer
+          default: 0
         totalEpisodesWatched:
           type: integer
+        totalMinutesWatched:
+          type: integer
+          default: 0
+          description: Tiempo total estimado visto en minutos incluyendo rewatches (RN-047)
         totalRewatches:
           type: integer
         meanScore:
           type: [number, 'null']
+        completionRatePercent:
+          type: [number, 'null']
+          description: Porcentaje de finalización sobre obras iniciadas (0.0 a 100.0)
+        scoreDistribution:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoreBucketItem'
+        topGenres:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreStatItem'
+        topStudios:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudioStatItem'
+        formatBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormatStatItem'
+        releaseYearBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReleaseDecadeStatItem'
+
+    ScoreBucketItem:
+      type: object
+      required: [score, count]
+      properties:
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+        count:
+          type: integer
+          minimum: 0
+
+    GenreStatItem:
+      type: object
+      required: [genre, count, minutesWatched]
+      properties:
+        genre:
+          type: string
+        count:
+          type: integer
+        minutesWatched:
+          type: integer
+        meanScore:
+          type: [number, 'null']
+
+    StudioStatItem:
+      type: object
+      required: [studio, count]
+      properties:
+        studio:
+          type: string
+        count:
+          type: integer
+        meanScore:
+          type: [number, 'null']
+
+    FormatStatItem:
+      type: object
+      required: [format, count, minutesWatched]
+      properties:
+        format:
+          $ref: '#/components/schemas/AnimeFormat'
+        count:
+          type: integer
+        minutesWatched:
+          type: integer
+
+    ReleaseDecadeStatItem:
+      type: object
+      required: [decade, count]
+      properties:
+        decade:
+          type: string
+          example: 2020s
+        count:
+          type: integer
+        meanScore:
+          type: [number, 'null']
+
+    ProfileSocialRelationship:
+      type: string
+      enum: [SELF, NONE, FRIENDS, PENDING_OUTGOING, PENDING_INCOMING]
+
+    ProfileSocialContext:
+      type: object
+      required: [relationship, sharedAnimesCount]
+      properties:
+        relationship:
+          $ref: '#/components/schemas/ProfileSocialRelationship'
+        friendshipId:
+          type: [string, 'null']
+          format: uuid
+        compatibilityPercent:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: Porcentaje de compatibilidad de gustos entre el visitante y el perfil (RN-047)
+        sharedAnimesCount:
+          type: integer
+          minimum: 0
+
+    ProfileRecentActivityItem:
+      type: object
+      required: [anime, status, episodesWatched, rewatchCount, updatedAt]
+      properties:
+        anime:
+          $ref: '#/components/schemas/AnimeSummary'
+        status:
+          $ref: '#/components/schemas/WatchStatus'
+        episodesWatched:
+          type: integer
+        rewatchCount:
+          type: integer
+        score:
+          type: [integer, 'null']
+        updatedAt:
+          type: string
+          format: date-time
+
+    UpdateFavoriteAnimesRequest:
+      type: object
+      required: [animeIds]
+      properties:
+        animeIds:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          description: Lista ordenada (0 a 5) de UUIDs de animes favoritos (RN-046)
+          items:
+            type: string
+            format: uuid
+
+    FavoriteAnimesResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/AnimeSummary'
 
     PublicUserProfile:
       type: object
@@ -1521,8 +1814,24 @@ components:
         createdAt:
           type: string
           format: date-time
+        canViewContent:
+          type: boolean
+          default: true
+          description: Indica si el visitante cumple RN-024 para visualizar lista, favoritos, estadísticas y actividad
         stats:
           $ref: '#/components/schemas/UserTrackerStats'
+        favorites:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/AnimeSummary'
+        recentActivity:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/ProfileRecentActivityItem'
+        socialContext:
+          $ref: '#/components/schemas/ProfileSocialContext'
 
     ExternalIds:
       type: object
@@ -2050,6 +2359,185 @@ components:
               updatedAt:
                 type: string
                 format: date-time
+        favorites:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedFavoriteAnimeItem'
+        episodeRatings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedEpisodeRatingItem'
+
+    ExportedFavoriteAnimeItem:
+      type: object
+      required: [displayOrder, animeId, canonicalTitle, externalIds]
+      properties:
+        displayOrder:
+          type: integer
+          minimum: 1
+          maximum: 5
+        animeId:
+          type: string
+          format: uuid
+        canonicalTitle:
+          type: string
+        externalIds:
+          $ref: '#/components/schemas/ExternalIds'
+
+    ExportedEpisodeRatingItem:
+      type: object
+      required: [animeId, canonicalTitle, episodeNumber, score, updatedAt]
+      properties:
+        animeId:
+          type: string
+          format: uuid
+        canonicalTitle:
+          type: string
+        episodeNumber:
+          type: integer
+          minimum: 1
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+        updatedAt:
+          type: string
+          format: date-time
+
+    RateAnimeEpisodeRequest:
+      type: object
+      required: [score]
+      properties:
+        score:
+          type: integer
+          minimum: 1
+          maximum: 10
+
+    AnimeEpisodeItem:
+      type: object
+      required: [episodeNumber, aired, isFiller, isRecap, voteCount]
+      properties:
+        episodeNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: [string, 'null']
+        romanjiTitle:
+          type: [string, 'null']
+        airedDate:
+          type: [string, 'null']
+          format: date
+        aired:
+          type: boolean
+          description: false si la obra o el capítulo aún no fueron emitidos (RN-044)
+        isFiller:
+          type: boolean
+        isRecap:
+          type: boolean
+        communityScore:
+          type: [number, 'null']
+          description: Puntuación comunitaria bayesiana del episodio (1.00 a 10.00, C=5 — RN-045)
+        voteCount:
+          type: integer
+          minimum: 0
+        confidenceLabel:
+          type: [string, 'null']
+          enum: [IN_CALIBRATION, REPRESENTATIVE_SAMPLE, null]
+        externalScore:
+          type: [number, 'null']
+          description: Score externo de referencia normalizado a escala 1.00..10.00 cuando existe (ADR-012)
+        userScore:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+          description: Calificación propia del usuario autenticado ACTIVE o null si es GUEST / no votó
+
+    AnimeEpisodeHeatmapCell:
+      type: object
+      required: [episodeNumber, aired, isFiller, isRecap, voteCount]
+      properties:
+        episodeNumber:
+          type: integer
+          minimum: 1
+        title:
+          type: [string, 'null']
+        aired:
+          type: boolean
+        isFiller:
+          type: boolean
+        isRecap:
+          type: boolean
+        communityScore:
+          type: [number, 'null']
+        voteCount:
+          type: integer
+          minimum: 0
+        confidenceLabel:
+          type: [string, 'null']
+          enum: [IN_CALIBRATION, REPRESENTATIVE_SAMPLE, null]
+        externalScore:
+          type: [number, 'null']
+        userScore:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 10
+
+    AnimeEpisodesSummary:
+      type: object
+      required: [knownEpisodesCount, airedEpisodesCount, ratedEpisodesCount, catalogDegraded]
+      properties:
+        totalEpisodes:
+          type: [integer, 'null']
+        knownEpisodesCount:
+          type: integer
+        airedEpisodesCount:
+          type: integer
+        ratedEpisodesCount:
+          type: integer
+        highestRatedEpisodeNumber:
+          type: [integer, 'null']
+        highestRatedEpisodeScore:
+          type: [number, 'null']
+        lowestRatedEpisodeNumber:
+          type: [integer, 'null']
+        lowestRatedEpisodeScore:
+          type: [number, 'null']
+        catalogDegraded:
+          type: boolean
+
+    AnimeEpisodePage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeEpisodeItem'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    AnimeEpisodesOverviewResponse:
+      type: object
+      required: [animeId, summary, heatmap, page]
+      properties:
+        animeId:
+          type: string
+          format: uuid
+        summary:
+          $ref: '#/components/schemas/AnimeEpisodesSummary'
+        heatmap:
+          type: array
+          description: Celdas compactas de todos los episodios conocidos para renderizar el mapa de calor tipo IMDb/SeriesGraph
+          items:
+            $ref: '#/components/schemas/AnimeEpisodeHeatmapCell'
+        page:
+          $ref: '#/components/schemas/AnimeEpisodePage'
 
     DiscordLinkStatusResponse:
       type: object

@@ -1,9 +1,9 @@
 # architect.md — Amane (Anime Tracker & Discovery)
 
-> **Versión:** 2.0-final  
+> **Versión:** 2.1-final  
 > **Metodología:** Spec-Driven Development (SDD) — Nivel 2: Arquitectura (SDD II)  
-> **Estado:** FORMALIZADO (Cero TBDs — Consolidado sobre `ADR-001` a `ADR-011`)  
-> **Especificación base:** [requirements.md](./requirements.md) (v2.0-final, 43 `RN-xxx`)
+> **Estado:** FORMALIZADO (Cero TBDs — Consolidado sobre `ADR-001` a `ADR-013`)  
+> **Especificación base:** [requirements.md](./requirements.md) (v2.1-final, 47 `RN-xxx`)
 
 ---
 
@@ -30,9 +30,9 @@
 | **Caché L1** | Caffeine (vía Spring `CacheManager`) | Caché acotada en RAM sin servicios extra para single-instance; intercambiable por Redis ([ADR-003](./adr/ADR-003-cache-sincronizacion-y-resiliencia.md)). |
 | **Resiliencia y Rate Limiting** | Resilience4j · Bucket4j | Timeouts, retries, circuit breaker hacia AniList ([ADR-003](./adr/ADR-003-cache-sincronizacion-y-resiliencia.md)) y 15 req/min en endpoints sociales ([ADR-007](./adr/ADR-007-seguridad-oidc-autorizacion-y-rate-limiting.md)). |
 | **Identidad / Auth** | IdP federado OIDC (Keycloak local / SaaS IdP prod) | Cero contraseñas en Amane; Google, Discord, Magic Link/OTP y nuevas vías sin cambios de código ([ADR-007](./adr/ADR-007-seguridad-oidc-autorizacion-y-rate-limiting.md)). |
-| **Catálogo Externo** | AniList GraphQL API v2 | Un solo round-trip para ficha, títulos, géneros, estudios, secuelas e `idMal` ([ADR-001](./adr/ADR-001-fuente-externa-catalogo.md)). |
+| **Catálogo Externo** | AniList GraphQL API v2 · Jikan REST API v4 (episodios por `malId`) | AniList para ficha/relaciones (`ADR-001`) y Jikan v4 *on-demand* con fallback determinístico para episodios ([ADR-012](./adr/ADR-012-catalogo-episodios-jikan-y-puntuacion-imdb.md)). |
 | **Email Transaccional** | Amazon SES (asíncrono detrás de `EmailSenderPort`) | Opt-in estricto y entrega desacoplada (`RN-018..019`). |
-| **Contratos API** | OpenAPI 3.1 (`/api/v1/...`, `v1.3.0`) | API-First ([ADR-008](./adr/ADR-008-versionado-api-y-estrategia-testing.md)). |
+| **Contratos API** | OpenAPI 3.1 (`/api/v1/...`, `v1.4.0`) | API-First ([ADR-008](./adr/ADR-008-versionado-api-y-estrategia-testing.md)). |
 | **Cliente Bot Oficial (V2.0)** | Node.js 22 · TypeScript · `discord.js` v14 · Vitest (`Amane/discord-bot/`) | Cliente externo *stateless* autenticado con OAuth2 Client Credentials (`ROLE_DISCORD_BOT`) y privacidad efímera ([ADR-010](./adr/ADR-010-bot-discord-auth-vinculacion-y-privacidad.md)). |
 | **Testing y Calidad** | JUnit 5 · AssertJ · Testcontainers · WireMock · ArchUnit · JaCoCo · Vitest | Pirámide hexagonal, ≥ 90% dominio/aplicación y ≥ 80% global ([ADR-008](./adr/ADR-008-versionado-api-y-estrategia-testing.md)). |
 
@@ -81,7 +81,7 @@ flowchart LR
 com.amane
 ├── domain                              # Java PURO (0 imports de Spring/JPA/Jackson — verificado por ArchUnit)
 │   ├── model                           # Entidades y Value Objects (User, Anime, AnimeEntry, Friendship, Recommendation, Notification, UserBlock)
-│   ├── policy                          # Reglas puras reutilizables (PrivacyPolicy, RewatchPolicy, AffinityScoringEngine, BayesianMetricsCalculator)
+│   ├── policy                          # Reglas puras reutilizables (PrivacyPolicy, RewatchPolicy, AffinityScoringEngine, BayesianMetricsCalculator, BayesianEpisodeScoreCalculator, ProfileAnalyticsCalculator, AffinityCompatibilityCalculator)
 │   ├── exception                       # Jerarquía Page-Jones (AmaneDomainException, ResourceNotFoundException, ConflictException, ...)
 │   └── port
 │       ├── in                          # Puertos de entrada (casos de uso por módulo: auth, catalog, tracker, social, discovery, notification)
@@ -98,6 +98,7 @@ com.amane
     │   └── out
     │       ├── persistence             # Entidades JPA, Spring Data Repositories, PersistenceAdapters, Flyway migrations
     │       ├── anilist                 # AniListCatalogAdapter (GraphQL client + Resilience4j + RateLimiter 25 req/min + mapper)
+    │       ├── jikan                   # JikanEpisodeCatalogAdapter (REST v4 episodes by malId + Bucket4j + Resilience4j + fallback)
     │       ├── email                   # AmazonSesEmailAdapter (@Async listener desacoplado)
     │       └── system                  # UuidV7GeneratorAdapter, UtcClockAdapter
     └── config                          # SecurityConfig (OIDC Resource Server), CacheConfig (Caffeine), AsyncConfig, OpenApiConfig
@@ -118,20 +119,22 @@ com.amane
 | **Notificaciones** | `GetNotificationsUseCase`, `MarkNotificationReadUseCase`, `UpdateNotificationPreferencesUseCase` | `F-NTF-001..002` |
 | **Portabilidad MAL (V2.0)** | `ImportMalListUseCase`, `ExportMalListUseCase` | `F-IMP-001..002` |
 | **Integración Discord (V2.0)** | `ManageDiscordLinkUseCase` (emisión/canje de código efímero, estado, desvinculación y resolución anti-bloqueo) | `F-BOT-001..004` |
+| **Episodios & Ratings (V2.1)** | `GetAnimeEpisodesUseCase`, `ManageAnimeEpisodeRatingUseCase` | `F-TRK-008..009` |
+| **Perfil Avanzado & Favoritos (V2.1)** | `GetPublicUserProfileUseCase` (analíticas + compatibilidad + actividad), `ManageFavoriteAnimesUseCase` | `F-PRF-001..003` |
 
 ### Puertos de Salida (`domain.port.out`)
-- **Persistencia:** `UserRepositoryPort`, `AnimeRepositoryPort`, `AnimeEntryRepositoryPort`, `FriendshipRepositoryPort`, `RecommendationRepositoryPort`, `UserBlockRepositoryPort`, `NotificationRepositoryPort`.
-- **Integraciones:** `AnimeCatalogPort` (búsqueda, detalle por `externalId`, tendencias, temporada actual, relaciones/secuelas), `EmailSenderPort` (envío asíncrono).
+- **Persistencia:** `UserRepositoryPort`, `AnimeRepositoryPort`, `AnimeEntryRepositoryPort`, `AnimeEpisodeRepositoryPort`, `AnimeEpisodeRatingRepositoryPort`, `UserFavoriteAnimeRepositoryPort`, `FriendshipRepositoryPort`, `RecommendationRepositoryPort`, `UserBlockRepositoryPort`, `NotificationRepositoryPort`.
+- **Integraciones:** `AnimeCatalogPort` (búsqueda, detalle por `externalId`, tendencias, temporada actual, relaciones/secuelas), `AnimeEpisodeCatalogPort` (episodios por `malId` con fallback local), `EmailSenderPort` (envío asíncrono).
 - **Soporte determinístico:** `ClockPort` (UTC + conversión JST para temporadas), `IdGeneratorPort` (`UUIDv7`).
 
 ---
 
 ## 5. Modelo de Datos y Persistencia
 
-Definido en detalle en [ADR-005](./adr/ADR-005-modelo-datos-postgresql-3nf.md), [ADR-009](./adr/ADR-009-top-amane-deteccion-secuelas-e-i18n.md) y [ADR-010](./adr/ADR-010-bot-discord-auth-vinculacion-y-privacidad.md) (**PostgreSQL 16+ · Flyway `V001..V003` · 3FN estricta · 17 tablas**):
-- **Identidad, vinculación y notificaciones:** `users`, `user_identities` (1:N), `discord_link_tokens` (códigos efímeros SHA-256 con TTL 10m de un solo uso, `V003`), `notification_preferences` (1:1, opt-in `FALSE` por defecto), `notifications`.
-- **Catálogo normalizado:** `animes`, `anime_external_ids` (`UNIQUE (provider, external_id)`), `anime_titles` (índice GIN `pg_trgm`), `genres`/`anime_genres`, `studios`/`anime_studios`, `anime_relations`, `anime_metrics` (read-model 1:1 con `rewatch_index` de `RN-012` y `amane_score` bayesiano $C=10$ de Fase 4), `sequel_alert_deliveries` (`V002`).
-- **Tracker y social:** `anime_entries` (con `version BIGINT` para Optimistic Locking en `+1`), `friendships` (índice único simétrico parcial + retención de `REJECTED`/`CANCELLED` para `RN-029` y `RN-032`), `recommendations` (`sender_id` nullable para `RN-022` e índice único parcial `PENDING` para `RN-008`), `user_blocks`.
+Definido en detalle en [ADR-005](./adr/ADR-005-modelo-datos-postgresql-3nf.md), [ADR-009](./adr/ADR-009-top-amane-deteccion-secuelas-e-i18n.md), [ADR-010](./adr/ADR-010-bot-discord-auth-vinculacion-y-privacidad.md), [ADR-012](./adr/ADR-012-catalogo-episodios-jikan-y-puntuacion-imdb.md) y [ADR-013](./adr/ADR-013-perfil-avanzado-estadisticas-favoritos-y-compatibilidad.md) (**PostgreSQL 16+ · Flyway `V001..V004` · 3FN estricta · 20 tablas**):
+- **Identidad, vinculación, favoritos y notificaciones:** `users`, `user_identities` (1:N), `discord_link_tokens` (códigos efímeros SHA-256 con TTL 10m de un solo uso, `V003`), `user_favorite_animes` (vitrina ordenada 1..5, `V004`), `notification_preferences` (1:1, opt-in `FALSE` por defecto), `notifications`.
+- **Catálogo normalizado y episodios:** `animes` (con `episodes_synced_at` en `V004`), `anime_external_ids` (`UNIQUE (provider, external_id)`), `anime_titles` (índice GIN `pg_trgm`), `genres`/`anime_genres`, `studios`/`anime_studios`, `anime_relations`, `anime_episodes` (metadatos canónicos por capítulo con `is_filler`, `is_recap` y `external_score`, `V004`), `anime_metrics` (read-model 1:1 con `rewatch_index` de `RN-012` y `amane_score` bayesiano $C=10$ de Fase 4), `sequel_alert_deliveries` (`V002`).
+- **Tracker, calificaciones por episodio y social:** `anime_entries` (con `version BIGINT` para Optimistic Locking en `+1`), `anime_episode_ratings` (votos `1..10` por capítulo con FK compuesta a `anime_episodes`, `V004`), `friendships` (índice único simétrico parcial + retención de `REJECTED`/`CANCELLED` para `RN-029` y `RN-032`), `recommendations` (`sender_id` nullable para `RN-022` e índice único parcial `PENDING` para `RN-008`), `user_blocks`.
 
 ---
 
@@ -198,4 +201,6 @@ Definido en detalle en [ADR-005](./adr/ADR-005-modelo-datos-postgresql-3nf.md), 
 | `F-NTF-001..002`, `RN-017..019` | `NotificationUseCase`, `AmazonSesEmailAdapter`, `notifications`, `notification_preferences` | `ADR-005`, `ADR-006` |
 | `F-IMP-001..002`, `RN-001..004`, `RN-039..042` | `ImportMalListUseCase`, `ExportMalListUseCase`, `AniListCatalogAdapter.fetchByMalIds`, `anime_external_ids` | `ADR-002`, `ADR-003`, `ADR-009`, `ADR-011` |
 | `F-BOT-001..004`, `RN-015`, `RN-024..025`, `RN-031`, `RN-034` | `ManageDiscordLinkUseCase`, `AccountStatusFilter`, `discord_link_tokens`, `Amane/discord-bot` | `ADR-005`, `ADR-007`, `ADR-010` |
-| Contratos API y Calidad | `specs/openapi.yaml` (`v1.3.0`), JUnit 5, Testcontainers, WireMock, ArchUnit, JaCoCo, Vitest | `ADR-006`, `ADR-008` |
+| `F-TRK-008..009`, `RN-044..045` | `GetAnimeEpisodesUseCase`, `ManageAnimeEpisodeRatingUseCase`, `AnimeEpisodeCatalogPort`, `JikanEpisodeCatalogAdapter`, `BayesianEpisodeScoreCalculator`, `anime_episodes`, `anime_episode_ratings` | `ADR-002`, `ADR-003`, `ADR-005`, `ADR-009`, `ADR-012` |
+| `F-PRF-001..003`, `RN-046..047` | `GetPublicUserProfileUseCase`, `ManageFavoriteAnimesUseCase`, `ProfileAnalyticsCalculator`, `AffinityCompatibilityCalculator`, `user_favorite_animes` | `ADR-005`, `ADR-007`, `ADR-008`, `ADR-013` |
+| Contratos API y Calidad | `specs/openapi.yaml` (`v1.4.0`), JUnit 5, Testcontainers, WireMock, ArchUnit, JaCoCo, Vitest | `ADR-006`, `ADR-008` |

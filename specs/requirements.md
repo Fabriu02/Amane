@@ -1,8 +1,8 @@
 # requirements.md — Amane (Anime Tracker & Discovery)
 
-> **Versión:** 2.0-final  
+> **Versión:** 2.1-final  
 > **Metodología:** Spec-Driven Development (SDD) — Nivel 1: Spec First  
-> **Estado:** CERRADO Y APROBADO (Fases 0 a 5 — Ecosistema V1.0 + V2.0 Completo — Cero TBDs)  
+> **Estado:** CERRADO Y APROBADO (Fases 0 a 6 — Ecosistema V1.0 + V2.0 + Experiencia V2.1 — Cero TBDs)  
 
 ---
 
@@ -170,6 +170,10 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
 - **RN-041 (Cobertura multiformato en catálogo canónico):** El catálogo de Amane admite y clasifica obras bajo cinco formatos canónicos: series de televisión (`TV`), películas (`MOVIE`), animaciones originales para video (`OVA`), animaciones para la web (`ONA`) y especiales conmemorativos (`SPECIAL`). Cada obra registrará su tipo de formato y duración promedio por capítulo o metraje cinematográfico.
 - **RN-042 (Comportamiento de obras unitarias y largometrajes):** Para cualquier obra con formato `MOVIE` o con `totalEpisodios = 1` que no se encuentre en emisión conforme a RN-040, el registro del primer episodio ($0 \to 1$) transiciona de inmediato la entrada a estado `COMPLETED`. Si el usuario selecciona directamente `COMPLETED` como estado inicial al agregarla a su lista, el sistema inicializa automáticamente `episodiosVistos` en 1.
 - **RN-043 (Continuidad de franquicia multiformato en feed de secuelas):** El detector de novedades y secuelas (`F-NOT-001`) reconoce cualquier película cinematográfica, OVA o temporada televisiva vinculada en el catálogo como secuela válida de la franquicia seguida por el usuario.
+- **RN-044 (Puntuación individual de episodios emitidos y escala canónica):** Todo usuario en estado `ACTIVE` puede calificar de forma independiente cada episodio individual de un anime con un número entero comprendido entre 1 y 10 inclusive (`RN-004`), así como actualizar o eliminar su calificación en cualquier momento. Queda prohibido calificar episodios aún no emitidos: si la obra se encuentra en `NOT_YET_AIRED`, si la fecha oficial de emisión del episodio es posterior a la fecha actual UTC, o si el número de episodio excede los episodios emitidos conocidos o el `totalEpisodios` confirmado, el sistema rechaza la operación. La calificación por episodio es ortogonal al progreso `episodiosVistos` y a la nota general de la `AnimeEntry`.
+- **RN-045 (Puntuación comunitaria ponderada por episodio estilo IMDb):** El score comunitario de cada episodio (`1.00` a `10.00`) se calcula en tiempo real mediante Ponderación Bayesiana (*Bayesian Shrinkage*) con regularización $C = 5$ votos ($\text{episodeScore} = \frac{v \cdot R_{\text{ep}} + C \cdot M_{\text{prior}}}{v + C}$), utilizando como prior $M_{\text{prior}}$ el `amaneScore` representativo de la obra (o en su defecto su `globalScore` o `7.00`). Si $v = 0$, el score comunitario se reporta como nulo; si $0 < v < 5$, con etiqueta `IN_CALIBRATION`; y si $v \ge 5$, como `REPRESENTATIVE_SAMPLE`. Las medias por episodio son públicas y anónimas, mientras que los votos individuales del usuario se incluyen en la exportación GDPR (`RN-023`) y se eliminan físicamente ante la purga definitiva de la cuenta (`RN-022`).
+- **RN-046 (Vitrina de Animes Favoritos y privacidad derivada del perfil):** Todo usuario `ACTIVE` puede seleccionar y ordenar hasta un máximo de 5 animes favoritos destacados en su perfil sin duplicados. La visualización por terceros de dicha vitrina de favoritos, de las estadísticas analíticas extendidas y de la actividad reciente del usuario queda gobernada estrictamente por `visibilidadLista` (`RN-024`) y por el ocultamiento total (`404`) ante bloqueos silenciosos (`RN-031`) o cuentas en baja (`RN-020`).
+- **RN-047 (Cálculo determinístico de tiempo visto y compatibilidad entre perfiles):** El tiempo total invertido en anime (`totalMinutesWatched`) contabiliza los episodios vistos más las revisualizaciones completas multiplicados por la `duracionMinutos` oficial de cada obra (con respaldo canónico de 90 min para `MOVIE` y 24 min para el resto de los formatos cuando el catálogo no registre duración). Cuando un usuario `ACTIVE` consulta el perfil accesible (`RN-024`) de otro usuario, el sistema calcula un porcentaje determinístico de compatibilidad de gustos (`0` a `100%`, o `null` si no existen datos comparables) combinando cercanía de calificaciones en obras compartidas y afinidad de géneros/listas.
 
 ---
 
@@ -725,6 +729,77 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
 
 ---
 
+### Módulo: Perfil Avanzado, Estadísticas y Episodios (PRF / TRK — Experiencia V2.1)
+
+#### F-TRK-008: Exploración de episodios por anime y mapa de calor estilo IMDb
+- **Historia de Usuario:**  
+  *Como* usuario registrado o invitado,  
+  *quiero* consultar en la ficha de cualquier anime su listado de episodios junto con un mapa de calor visual de las puntuaciones de cada capítulo,  
+  *para* identificar de un vistazo la evolución de calidad de la serie, sus episodios más aclamados y si contiene capítulos de relleno o recopilatorios.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Visualización de mapa de calor y listado paginado de episodios):**  
+    *Dado que* un usuario accede a la sección de episodios en la ficha de un anime,  
+    *cuando* el sistema resuelve el catálogo de capítulos (hidratado por demanda en caché local con metadatos oficiales de título, fecha de emisión, indicadores `Filler`/`Recap`, referencia externa y score comunitario bayesiano `RN-045`),  
+    *entonces* presenta un mapa de calor cromático con todos los capítulos de la obra, métricas destacadas (episodio mejor puntuado y total emitido) y el listado detallado paginado.
+  - **Criterio 2 (Resiliencia ante proveedor externo sin datos o degradado):**  
+    *Dado que* el proveedor externo de episodios no se encuentra disponible o la obra carece de títulos individuales por capítulo,  
+    *cuando* el usuario consulta los episodios,  
+    *entonces* el sistema sirve sin error los capítulos conocidos desde caché local o numeración canónica `1..N` informando `catalogDegraded` cuando corresponda.
+
+#### F-TRK-009: Calificación individual de episodios (1 a 10)
+- **Historia de Usuario:**  
+  *Como* usuario activo,  
+  *quiero* puntuar del 1 al 10 los episodios individuales ya emitidos de un anime (y poder editar o quitar mi voto),  
+  *para* registrar mi valoración capítulo a capítulo y aportar a la puntuación comunitaria por episodio de Amane.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Asignación, edición y eliminación con actualización en tiempo real - RN-044 y RN-045):**  
+    *Dado que* un usuario `ACTIVE` visualiza un episodio ya emitido de un anime,  
+    *cuando* asigna o modifica una nota entera entre `1` y `10` (o elimina su calificación previa),  
+    *entonces* el voto se persiste de forma independiente a su `AnimeEntry` y el `communityScore` bayesiano ($C = 5$) y el mapa de calor del episodio se actualizan de inmediato.
+  - **Criterio 2 (Bloqueo sobre episodios aún no emitidos - RN-044):**  
+    *Dado que* una obra está en `NOT_YET_AIRED` o un capítulo tiene fecha de emisión futura / excede los episodios emitidos,  
+    *cuando* se intenta enviar una calificación sobre dicho episodio,  
+    *entonces* el backend rechaza la solicitud con `422 Unprocessable Entity` (`EPISODE_NOT_YET_AIRED`) y la interfaz mantiene deshabilitada la opción de voto.
+  - **Criterio 3 (Portabilidad y derecho al olvido - RN-022 y RN-023):**  
+    *Dado que* el usuario calificó episodios individuales,  
+    *cuando* descarga su exportación JSON GDPR (`F-AUTH-006`) o su cuenta cumple la purga física definitiva,  
+    *entonces* todas sus calificaciones por episodio se incluyen en el archivo exportado o se eliminan físicamente según corresponda.
+
+#### F-PRF-001: Estadísticas analíticas avanzadas del perfil de usuario
+- **Historia de Usuario:**  
+  *Como* usuario registrado,  
+  *quiero* visualizar en mi perfil (y en perfiles accesibles) estadísticas detalladas de consumo, distribución de notas, géneros, estudios, formatos y tiempo total invertido,  
+  *para* comprender mis hábitos y preferencias reales de visualización más allá de contadores básicos.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Panel analítico completo y consistente en vivo - RN-047):**  
+    *Dado que* se consulta un perfil cuya lista es accesible para el visitante (`RN-024`),  
+    *cuando* se renderiza la sección de estadísticas del perfil,  
+    *entonces* muestra el tiempo total estimado visto (en días/horas y minutos), distribución completa de los 5 estados con tasa de finalización, histograma de notas `1..10`, Top Géneros, Top Estudios y desglose por Formato (`RN-041`) y Década de estreno, reflejando de inmediato cualquier actualización del tracker.
+
+#### F-PRF-002: Vitrina de Animes Favoritos del perfil
+- **Historia de Usuario:**  
+  *Como* usuario activo,  
+  *quiero* destacar y ordenar hasta 5 animes favoritos en la cabecera de mi perfil,  
+  *para* expresar mis obras preferidas de forma visual y minimalista.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Curaduría y ordenamiento de hasta 5 favoritos - RN-046):**  
+    *Dado que* el usuario `ACTIVE` marca/desmarca un anime como favorito o reordena su vitrina,  
+    *cuando* guarda su selección (entre 0 y 5 obras únicas),  
+    *entonces* el perfil exhibe las portadas destacadas en el orden elegido y respeta `visibilidadLista` (`RN-024`) ante terceros.
+
+#### F-PRF-003: Contexto social, compatibilidad de gustos y actividad reciente en perfiles
+- **Historia de Usuario:**  
+  *Como* usuario activo que visita el perfil de otro miembro de la comunidad,  
+  *quiero* ver nuestro estado de amistad con acciones directas, qué porcentaje de compatibilidad de gustos compartimos y sus últimas actualizaciones de seguimiento,  
+  *para* conectar más rápido con amigos y descubrir qué tan alineados están nuestros gustos.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Vínculo social, compatibilidad y actividad reciente - RN-024, RN-031, RN-047):**  
+    *Dado que* un usuario `ACTIVE` visita `/users/{username}` de otro usuario activo sin bloqueos entre sí (`RN-031`),  
+    *cuando* la lista del perfil visitado es accesible (`PUBLIC` o `FRIENDS_ONLY` siendo amigos),  
+    *entonces* visualiza el estado/botón de amistad contextual, el indicador de compatibilidad de gustos (`0..100%` y cantidad de animes compartidos) y las últimas 5 actualizaciones de seguimiento (sin exponer notas privadas `RN-025`); y si la lista no es accesible, se ocultan íntegramente estadísticas, favoritos, compatibilidad y actividad.
+
+---
+
 ## 6. Alcance del proyecto (Scope Management)
 
 ### DENTRO del alcance — Versión 1.0 (Fases 0 a 4)
@@ -742,7 +817,11 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
 - **Importación y exportación compatible con MyAnimeList (`F-IMP-001..002`):** migración bidireccional en formatos XML (`.xml` y `.xml.gz`) y JSON con resolución en lotes, política de colisiones (`SKIP`/`OVERWRITE`), fallback `UNLINKED` sin pérdida de historial y sincronización con métricas comunitarias.
 - **Bot oficial de Discord (`F-BOT-001..004`):** cliente externo desacoplado autenticado vía OAuth2 Client Credentials (`RN-015`) con vinculación por código efímero (`/vincular`), seguimiento rápido (`/viendo`), recomendaciones al buzón (`/recomendar`) y alertas/rankings (`/novedades`) con respuestas efímeras de privacidad por defecto.
 
-### FUERA del alcance (Backlog posterior a V2.0)
+### DENTRO del alcance — Versión 2.1 (Fase 6: Perfil Avanzado, Estadísticas y Episodios estilo IMDb)
+- **Catálogo híbrido de episodios y puntuación por episodio estilo IMDb (`F-TRK-008..009`, `RN-044..045`):** listado de episodios con títulos oficiales, fechas, banderas `Filler`/`Recap`, mapa de calor cromático por capítulo, calificación individual 1–10 sobre episodios emitidos y promedio comunitario bayesiano ($C = 5$) en tiempo real.
+- **Perfil de usuario enriquecido y analíticas avanzadas (`F-PRF-001..003`, `RN-046..047`):** tiempo total visto (días/horas), distribución de los 5 estados y tasa de finalización, histograma de notas 1–10, Top Géneros, Top Estudios, formatos/décadas, vitrina ordenable de hasta 5 animes favoritos, acciones de amistad en perfil ajeno, porcentaje de compatibilidad de gustos y actividad reciente respetando `RN-024..025` y `RN-031`.
+
+### FUERA del alcance (Backlog posterior a V2.1)
 - **Almacenamiento o gestión de contraseñas locales:** Amane nunca almacena contraseñas; la gestión de credenciales y recuperación de contraseñas queda delegada íntegramente a los proveedores de identidad externos.
 - **Grupos de amigos cerrados y recomendaciones colectivas:** Planificado en backlog evolutivo posterior; el intercambio social actual es bilateral (1 a 1 entre dos amigos).
 - **Streaming y reproducción de video:** Amane no es una plataforma de contenido audiovisual.
