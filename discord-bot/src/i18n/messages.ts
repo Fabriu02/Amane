@@ -141,6 +141,14 @@ const ERROR_MESSAGE_BUILDERS: Record<string, (lang: BotLang, retryAfter?: number
     lang === 'es'
       ? 'El motivo de la recomendación debe tener entre 10 y 280 caracteres.'
       : 'The recommendation reason must be between 10 and 280 characters.',
+  RECOMMENDATION_NOT_FOUND: (lang) =>
+    lang === 'es'
+      ? 'No se encontró esa recomendación en tu buzón.'
+      : 'That recommendation was not found in your inbox.',
+  RECOMMENDATION_ALREADY_PROCESSED: (lang) =>
+    lang === 'es'
+      ? 'Esa recomendación ya fue aceptada o descartada anteriormente.'
+      : 'That recommendation has already been accepted or dismissed.',
   VALIDATION_ERROR: (lang) =>
     lang === 'es'
       ? 'Alguno de los datos enviados no es válido. Revisa los campos e inténtalo de nuevo.'

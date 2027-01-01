@@ -118,7 +118,7 @@ com.amane
 | **Descubrimiento** | `GetAffinityRecommendationsUseCase` | `F-REC-001` |
 | **Notificaciones** | `GetNotificationsUseCase`, `MarkNotificationReadUseCase`, `UpdateNotificationPreferencesUseCase` | `F-NTF-001..002` |
 | **Portabilidad MAL (V2.0)** | `ImportMalListUseCase`, `ExportMalListUseCase` | `F-IMP-001..002` |
-| **Integración Discord (V2.0)** | `ManageDiscordLinkUseCase` (emisión/canje de código efímero, estado, desvinculación y resolución anti-bloqueo) | `F-BOT-001..004` |
+| **Integración Discord (V2.0/V2.1)** | `ManageDiscordLinkUseCase` (emisión/canje de código efímero, estado, desvinculación y resolución anti-bloqueo; cliente de 9 comandos Slash sobre `/api/v1`) | `F-BOT-001..007` |
 | **Episodios & Ratings (V2.1)** | `GetAnimeEpisodesUseCase`, `ManageAnimeEpisodeRatingUseCase` | `F-TRK-008..009` |
 | **Perfil Avanzado & Favoritos (V2.1)** | `GetPublicUserProfileUseCase` (analíticas + compatibilidad + actividad), `ManageFavoriteAnimesUseCase` | `F-PRF-001..003` |
 
@@ -200,7 +200,7 @@ Definido en detalle en [ADR-005](./adr/ADR-005-modelo-datos-postgresql-3nf.md), 
 | `F-NOT-001`, `RN-043` | `GetSequelFeedUseCase`, `CatalogSyncJob`, `anime_relations` | `ADR-001`, `ADR-003`, `ADR-004`, `ADR-005` |
 | `F-NTF-001..002`, `RN-017..019` | `NotificationUseCase`, `AmazonSesEmailAdapter`, `notifications`, `notification_preferences` | `ADR-005`, `ADR-006` |
 | `F-IMP-001..002`, `RN-001..004`, `RN-039..042` | `ImportMalListUseCase`, `ExportMalListUseCase`, `AniListCatalogAdapter.fetchByMalIds`, `anime_external_ids` | `ADR-002`, `ADR-003`, `ADR-009`, `ADR-011` |
-| `F-BOT-001..004`, `RN-015`, `RN-024..025`, `RN-031`, `RN-034` | `ManageDiscordLinkUseCase`, `AccountStatusFilter`, `discord_link_tokens`, `Amane/discord-bot` | `ADR-005`, `ADR-007`, `ADR-010` |
+| `F-BOT-001..007`, `RN-015`, `RN-024..025`, `RN-031`, `RN-034` | `ManageDiscordLinkUseCase`, `AccountStatusFilter`, `discord_link_tokens`, `Amane/discord-bot` | `ADR-005`, `ADR-007`, `ADR-010`, `ADR-012`, `ADR-013` |
 | `F-TRK-008..009`, `RN-044..045` | `GetAnimeEpisodesUseCase`, `ManageAnimeEpisodeRatingUseCase`, `AnimeEpisodeCatalogPort`, `JikanEpisodeCatalogAdapter`, `BayesianEpisodeScoreCalculator`, `anime_episodes`, `anime_episode_ratings` | `ADR-002`, `ADR-003`, `ADR-005`, `ADR-009`, `ADR-012` |
 | `F-PRF-001..003`, `RN-046..047` | `GetPublicUserProfileUseCase`, `ManageFavoriteAnimesUseCase`, `ProfileAnalyticsCalculator`, `AffinityCompatibilityCalculator`, `user_favorite_animes` | `ADR-005`, `ADR-007`, `ADR-008`, `ADR-013` |
 | Contratos API y Calidad | `specs/openapi.yaml` (`v1.4.0`), JUnit 5, Testcontainers, WireMock, ArchUnit, JaCoCo, Vitest | `ADR-006`, `ADR-008` |

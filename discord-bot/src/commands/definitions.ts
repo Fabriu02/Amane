@@ -144,5 +144,131 @@ export function buildSlashCommands(): SlashCommandDefinition[] {
         ),
     );
 
-  return [vincular, viendo, recomendar, novedades];
+  const ayuda = new SlashCommandBuilder()
+    .setName('ayuda')
+    .setNameLocalizations({ 'en-US': 'help' })
+    .setDescription('Muestra la guía rápida de comandos y cómo vincular tu cuenta de Amane')
+    .setDescriptionLocalizations({
+      'en-US': 'Show the quick command guide and how to link your Amane account',
+    });
+
+  const perfil = new SlashCommandBuilder()
+    .setName('perfil')
+    .setNameLocalizations({ 'en-US': 'profile' })
+    .setDescription('Consulta tu perfil de Amane o el de un amigo (estadísticas, favoritos y compatibilidad)')
+    .setDescriptionLocalizations({
+      'en-US': 'View your Amane profile or a friend’s profile (stats, favorites, and compatibility)',
+    })
+    .addUserOption((option) =>
+      option
+        .setName('usuario_discord')
+        .setDescription('Miembro de Discord que vinculó su cuenta de Amane')
+        .setDescriptionLocalizations({
+          'en-US': 'Discord member who linked their Amane account',
+        })
+        .setRequired(false),
+    )
+    .addStringOption((option) =>
+      option
+        .setName('username_amane')
+        .setDescription('Nombre de usuario en Amane')
+        .setDescriptionLocalizations({
+          'en-US': 'Amane username',
+        })
+        .setRequired(false)
+        .setMinLength(3)
+        .setMaxLength(20),
+    )
+    .addBooleanOption((option) =>
+      option
+        .setName('publico')
+        .setDescription('Mostrar tu perfil en el canal (solo si tu lista es PUBLIC)')
+        .setDescriptionLocalizations({
+          'en-US': 'Show your profile in the channel (only if your list is PUBLIC)',
+        })
+        .setRequired(false),
+    );
+
+  const anime = new SlashCommandBuilder()
+    .setName('anime')
+    .setNameLocalizations({ 'en-US': 'anime' })
+    .setDescription('Consulta la ficha pública de un anime (puntuación, rewatch y mejor episodio)')
+    .setDescriptionLocalizations({
+      'en-US': 'View a public anime entry (score, rewatch index, and top episode)',
+    })
+    .addStringOption((option) =>
+      option
+        .setName('anime')
+        .setDescription('Título del anime a consultar (autocompletado)')
+        .setDescriptionLocalizations({
+          'en-US': 'Anime title to look up (autocomplete)',
+        })
+        .setRequired(true)
+        .setAutocomplete(true)
+        .setMaxLength(100),
+    )
+    .addBooleanOption((option) =>
+      option
+        .setName('publico')
+        .setDescription('Mostrar la ficha públicamente en el canal')
+        .setDescriptionLocalizations({
+          'en-US': 'Show the anime entry publicly in the channel',
+        })
+        .setRequired(false),
+    );
+
+  const buzon = new SlashCommandBuilder()
+    .setName('buzon')
+    .setNameLocalizations({ 'en-US': 'inbox' })
+    .setDescription('Revisa, acepta o descarta recomendaciones recibidas en tu buzón')
+    .setDescriptionLocalizations({
+      'en-US': 'View, accept, or dismiss recommendations in your inbox',
+    })
+    .addStringOption((option) =>
+      option
+        .setName('accion')
+        .setDescription('Acción a realizar en tu buzón de recomendaciones')
+        .setDescriptionLocalizations({
+          'en-US': 'Action to perform on your recommendation inbox',
+        })
+        .setRequired(false)
+        .addChoices(
+          {
+            name: 'Ver pendientes',
+            name_localizations: { 'en-US': 'View pending' },
+            value: 'listar',
+          },
+          {
+            name: 'Aceptar a Pendientes',
+            name_localizations: { 'en-US': 'Accept to Plan to Watch' },
+            value: 'aceptar',
+          },
+          {
+            name: 'Descartar',
+            name_localizations: { 'en-US': 'Dismiss' },
+            value: 'descartar',
+          },
+        ),
+    )
+    .addStringOption((option) =>
+      option
+        .setName('recomendacion')
+        .setDescription('Recomendación pendiente sobre la cual actuar (autocompletado)')
+        .setDescriptionLocalizations({
+          'en-US': 'Pending recommendation to act on (autocomplete)',
+        })
+        .setRequired(false)
+        .setAutocomplete(true)
+        .setMaxLength(100),
+    );
+
+  const descubrir = new SlashCommandBuilder()
+    .setName('descubrir')
+    .setNameLocalizations({ 'en-US': 'discover' })
+    .setDescription('Descubre animes personalizados según tu afinidad y gustos en Amane')
+    .setDescriptionLocalizations({
+      'en-US': 'Discover personalized anime based on your Amane affinity and tastes',
+    });
+
+  return [vincular, viendo, recomendar, novedades, ayuda, perfil, anime, buzon, descubrir];
 }

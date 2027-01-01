@@ -128,3 +128,126 @@ export interface DiscordLinkRedeemResponse {
 export interface DiscordResolvedUserResponse {
   username: string;
 }
+
+export interface ExternalIds {
+  anilistId?: string | null;
+  malId?: string | null;
+}
+
+export type ConfidenceLabel = 'IN_CALIBRATION' | 'REPRESENTATIVE_SAMPLE';
+
+export interface RewatchMetric {
+  rewatchIndex?: number | null;
+  completedCount?: number;
+  confidenceLabel?: ConfidenceLabel | null;
+}
+
+export interface AmaneScoreMetric {
+  amaneScore?: number | null;
+  voteCount?: number;
+  confidenceLabel?: ConfidenceLabel | null;
+}
+
+export interface AnimeDetail extends AnimeSummary {
+  startDate?: string | null;
+  genres?: string[];
+  studios?: string[];
+  externalIds?: ExternalIds;
+  rewatchMetric?: RewatchMetric;
+  amaneMetric?: AmaneScoreMetric;
+  sequels?: AnimeSummary[];
+}
+
+export interface AnimeEpisodesSummary {
+  totalEpisodes?: number | null;
+  knownEpisodesCount: number;
+  airedEpisodesCount: number;
+  ratedEpisodesCount: number;
+  highestRatedEpisodeNumber?: number | null;
+  highestRatedEpisodeScore?: number | null;
+  lowestRatedEpisodeNumber?: number | null;
+  lowestRatedEpisodeScore?: number | null;
+  catalogDegraded: boolean;
+}
+
+export interface AnimeEpisodesOverviewResponse {
+  animeId: string;
+  summary: AnimeEpisodesSummary;
+  heatmap?: unknown[];
+  page?: unknown;
+}
+
+export interface GenreStatItem {
+  genre: string;
+  count: number;
+  minutesWatched: number;
+  meanScore?: number | null;
+}
+
+export interface StudioStatItem {
+  studio: string;
+  count: number;
+  meanScore?: number | null;
+}
+
+export interface UserTrackerStats {
+  totalEntries: number;
+  watchingCount: number;
+  completedCount: number;
+  planningCount: number;
+  onHoldCount?: number;
+  droppedCount?: number;
+  scoredEntriesCount?: number;
+  totalEpisodesWatched: number;
+  totalMinutesWatched?: number;
+  totalRewatches: number;
+  meanScore?: number | null;
+  completionRatePercent?: number | null;
+  topGenres?: GenreStatItem[];
+  topStudios?: StudioStatItem[];
+}
+
+export type ProfileSocialRelationship =
+  | 'SELF'
+  | 'NONE'
+  | 'FRIENDS'
+  | 'PENDING_OUTGOING'
+  | 'PENDING_INCOMING';
+
+export interface ProfileSocialContext {
+  relationship: ProfileSocialRelationship;
+  friendshipId?: string | null;
+  compatibilityPercent?: number | null;
+  sharedAnimesCount: number;
+}
+
+export interface PublicUserProfile {
+  username: string;
+  bio?: string | null;
+  listVisibility: Visibility;
+  createdAt: string;
+  canViewContent?: boolean;
+  stats: UserTrackerStats;
+  favorites?: AnimeSummary[];
+  socialContext?: ProfileSocialContext;
+}
+
+export type RecommendationDirection = 'RECEIVED' | 'SENT';
+
+export interface RecommendationPage {
+  content: RecommendationResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface DiscoveryItem {
+  anime: AnimeSummary;
+  explanation: string;
+}
+
+export interface DiscoveryResponse {
+  coldStart: boolean;
+  items: DiscoveryItem[];
+}

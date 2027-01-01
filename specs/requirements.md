@@ -727,6 +727,51 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
     *cuando* solicita sus alertas de secuelas (`F-NOT-001`, `RN-043`) o consulta el Top Comunitario de Amane / Tendencias de temporada,  
     *entonces* el bot presenta de forma efímera las secuelas detectadas para su lista personal o el ranking solicitado consumiendo los mismos endpoints `/api/v1` que la aplicación web.
 
+#### F-BOT-005: Guía interactiva de comandos y ficha visual pública de anime (`/ayuda` y `/anime`)
+- **Historia de Usuario:**  
+  *Como* miembro de un servidor de Discord (con o sin cuenta de Amane vinculada),  
+  *quiero* consultar una guía categorizada de todos los comandos del bot (`/ayuda`) y buscar fichas visuales enriquecidas del catálogo de anime (`/anime`),  
+  *para* conocer cómo vincular y usar Amane y compartir fichas con portada, puntuaciones comunitarias, índice de revisitado y mejor episodio estilo IMDb sin requerir autenticación previa en rutas públicas.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Menú de ayuda categorizado sin requerir cuenta vinculada):**  
+    *Dado que* cualquier usuario de Discord ejecuta `/ayuda` (localizado como `/help` en inglés),  
+    *cuando* el bot procesa la interacción sin invocar endpoints autenticados,  
+    *entonces* responde siempre de forma efímera (`ephemeral`) con una tarjeta estructurada (*Rich Embed*) en `ES` o `EN` que detalla los comandos por categoría y los pasos para generar el código `AMN-XXXXXX` en Amane Web.
+  - **Criterio 2 (Ficha visual enriquecida de catálogo en modo invitado):**  
+    *Dado que* cualquier usuario ejecuta `/anime` seleccionando una obra mediante autocompletado sobre el catálogo público (`GET /api/v1/catalog/suggest`),  
+    *cuando* el bot consulta `GET /api/v1/animes/{animeId}` y el resumen de episodios (`GET /api/v1/animes/{animeId}/episodes`) como ruta pública `GUEST`,  
+    *entonces* presenta un *Rich Embed* con portada, formato, episodios, estado de emisión, géneros, estudios, Score Bayesiano de Amane vs Global, Índice de Revisitado (`RN-012`) y capítulo mejor valorado (`RN-045`), respondiendo en privado por defecto o públicamente en el canal si indica `publico: true`.
+
+#### F-BOT-006: Tarjeta analítica de perfil, vitrina de favoritos y compatibilidad desde Discord (`/perfil`)
+- **Historia de Usuario:**  
+  *Como* usuario con cuenta de Discord vinculada,  
+  *quiero* consultar mi tarjeta analítica de perfil o la de otro usuario/amigo desde Discord (`/perfil`),  
+  *para* visualizar estadísticas de tiempo visto, distribución de estados, favoritos destacados y porcentaje de compatibilidad de gustos sin abandonar Discord.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Perfil analítico propio y control de publicación - RN-024):**  
+    *Dado que* el usuario vinculado ejecuta `/perfil` sin destinatario externo,  
+    *cuando* el bot resuelve su identidad (`GET /api/v1/me`) y perfil enriquecido (`GET /api/v1/users/{username}`),  
+    *entonces* muestra un *Rich Embed* con tiempo visto en días/horas, los 5 estados y tasa de finalización, nota media, Top Géneros, Top Estudios y Vitrina de 5 Favoritos (`RN-046..047`), respondiendo de forma efímera por defecto y permitiendo `publico: true` únicamente cuando su `listVisibility` es `PUBLIC`.
+  - **Criterio 2 (Perfil de terceros con `%` de compatibilidad y privacidad estricta - RN-024..025, RN-031, RN-047):**  
+    *Dado que* el usuario vinculado ejecuta `/perfil` indicando `usuario_discord` o `username_amane` de otro usuario,  
+    *cuando* el bot consulta el perfil delegado vía `/api/v1`,  
+    *entonces* responde **siempre de forma efímera** (incluso si se solicitó `publico: true`) mostrando el `%` de compatibilidad de gustos y obras en común si el contenido es accesible (`canViewContent = true`), un aviso de perfil restringido si `canViewContent = false`, o error uniforme de usuario no disponible ante bloqueos silenciosos `404` (`RN-031`).
+
+#### F-BOT-007: Gestión del buzón de recomendaciones y descubrimiento por afinidad en Discord (`/buzon` y `/descubrir`)
+- **Historia de Usuario:**  
+  *Como* usuario con cuenta de Discord vinculada,  
+  *quiero* revisar, aceptar o descartar las recomendaciones pendientes en mi buzón (`/buzon`) y pedir sugerencias personalizadas con explicación de afinidad (`/descubrir`),  
+  *para* completar el ciclo social y de descubrimiento de Amane directamente desde Discord.
+- **Criterios de Aceptación:**
+  - **Criterio 1 (Consulta, aceptación a `PLANNING` y descarte en buzón privado - F-SOC-003, RN-009):**  
+    *Dado que* el usuario vinculado ejecuta `/buzon`,  
+    *cuando* lista sus recomendaciones `RECEIVED` en estado `PENDING` o selecciona una mediante autocompletado para aceptarla (`POST /api/v1/recommendations/{id}/accept`) o descartarla (`POST /api/v1/recommendations/{id}/dismiss`),  
+    *entonces* la obra aceptada se sincroniza sin duplicados en su lista personal y la respuesta se entrega siempre de forma efímera.
+  - **Criterio 2 (Sugerencias explicables del motor de afinidad - F-REC-001, RN-037..038):**  
+    *Dado que* el usuario vinculado ejecuta `/descubrir`,  
+    *cuando* el bot consulta `GET /api/v1/me/discovery` respetando el idioma de la interacción (`Accept-Language: es | en`),  
+    *entonces* presenta de forma estrictamente efímera un *Rich Embed* con las obras sugeridas y su explicación en lenguaje natural (o el aviso de calibración inicial `coldStart` si aún posee menos de 3 obras calificadas con nota `≥ 7`).
+
 ---
 
 ### Módulo: Perfil Avanzado, Estadísticas y Episodios (PRF / TRK — Experiencia V2.1)
@@ -815,7 +860,7 @@ Amane centraliza el seguimiento minimalista, un buzón de recomendaciones direct
 
 ### DENTRO del alcance — Versión 2.0 (Fase 5: Ecosistema Multi-Cliente e Interoperabilidad)
 - **Importación y exportación compatible con MyAnimeList (`F-IMP-001..002`):** migración bidireccional en formatos XML (`.xml` y `.xml.gz`) y JSON con resolución en lotes, política de colisiones (`SKIP`/`OVERWRITE`), fallback `UNLINKED` sin pérdida de historial y sincronización con métricas comunitarias.
-- **Bot oficial de Discord (`F-BOT-001..004`):** cliente externo desacoplado autenticado vía OAuth2 Client Credentials (`RN-015`) con vinculación por código efímero (`/vincular`), seguimiento rápido (`/viendo`), recomendaciones al buzón (`/recomendar`) y alertas/rankings (`/novedades`) con respuestas efímeras de privacidad por defecto.
+- **Bot oficial de Discord (`F-BOT-001..007`):** cliente externo desacoplado autenticado vía OAuth2 Client Credentials (`RN-015`) con guía interactiva (`/ayuda`), vinculación por código efímero (`/vincular`), seguimiento rápido (`/viendo`), tarjeta analítica de perfil y compatibilidad (`/perfil`), ficha visual pública de catálogo (`/anime`), recomendaciones y buzón accionable (`/recomendar`, `/buzon`), descubrimiento explicable (`/descubrir`) y alertas/rankings (`/novedades`) con *Rich Embeds* y respuestas efímeras de privacidad por defecto.
 
 ### DENTRO del alcance — Versión 2.1 (Fase 6: Perfil Avanzado, Estadísticas y Episodios estilo IMDb)
 - **Catálogo híbrido de episodios y puntuación por episodio estilo IMDb (`F-TRK-008..009`, `RN-044..045`):** listado de episodios con títulos oficiales, fechas, banderas `Filler`/`Recap`, mapa de calor cromático por capítulo, calificación individual 1–10 sobre episodios emitidos y promedio comunitario bayesiano ($C = 5$) en tiempo real.

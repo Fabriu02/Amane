@@ -1,16 +1,23 @@
 import type { BotTokenProvider } from '../auth/oidcBotTokenProvider.js';
 import type { BotLang } from '../i18n/messages.js';
 import type {
+  AnimeDetail,
   AnimeEntryPage,
   AnimeEntryResponse,
+  AnimeEpisodesOverviewResponse,
   CatalogFeedResponse,
   CatalogSuggestResponse,
   CommunityTopResponse,
   CurrentUserProfile,
   DiscordLinkRedeemResponse,
   DiscordResolvedUserResponse,
+  DiscoveryResponse,
   ProblemDetail,
+  PublicUserProfile,
+  RecommendationDirection,
+  RecommendationPage,
   RecommendationResponse,
+  RecommendationStatus,
   SequelAlertPage,
   WatchStatus,
 } from './types.js';
@@ -57,11 +64,18 @@ interface RequestOptions {
   body?: unknown;
   discordUserId?: string;
   lang?: BotLang;
+  skipAuth?: boolean;
 }
 
 export interface GetMyListParams {
   status?: WatchStatus;
   q?: string;
+  size?: number;
+}
+
+export interface GetRecommendationInboxParams {
+  direction?: RecommendationDirection;
+  status?: RecommendationStatus;
   size?: number;
 }
 
@@ -218,6 +232,110 @@ export class AmaneApiClient {
     });
   }
 
+  suggestAnimesPublic(
+    q: string,
+    limit?: number,
+    lang: BotLang = 'es',
+  ): Promise<CatalogSuggestResponse> {
+    return this.request<CatalogSuggestResponse>({
+      method: 'GET',
+      path: '/catalog/suggest',
+      query: { q, limit },
+      lang,
+      skipAuth: true,
+    });
+  }
+
+  getAnimeDetailPublic(animeId: string, lang: BotLang = 'es'): Promise<AnimeDetail> {
+    return this.request<AnimeDetail>({
+      method: 'GET',
+      path: `/animes/${encodeURIComponent(animeId)}`,
+      lang,
+      skipAuth: true,
+    });
+  }
+
+  getAnimeEpisodesPublic(
+    animeId: string,
+    lang: BotLang = 'es',
+  ): Promise<AnimeEpisodesOverviewResponse> {
+    return this.request<AnimeEpisodesOverviewResponse>({
+      method: 'GET',
+      path: `/animes/${encodeURIComponent(animeId)}/episodes`,
+      query: { page: 0, size: 1 },
+      lang,
+      skipAuth: true,
+    });
+  }
+
+  getPublicUserProfile(
+    discordUserId: string,
+    username: string,
+    lang: BotLang = 'es',
+  ): Promise<PublicUserProfile> {
+    return this.request<PublicUserProfile>({
+      method: 'GET',
+      path: `/users/${encodeURIComponent(username)}`,
+      discordUserId,
+      lang,
+    });
+  }
+
+  getRecommendationInbox(
+    discordUserId: string,
+    params: GetRecommendationInboxParams = {},
+    lang: BotLang = 'es',
+  ): Promise<RecommendationPage> {
+    return this.request<RecommendationPage>({
+      method: 'GET',
+      path: '/recommendations',
+      query: {
+        direction: params.direction ?? 'RECEIVED',
+        status: params.status,
+        size: params.size,
+      },
+      discordUserId,
+      lang,
+    });
+  }
+
+  acceptRecommendation(
+    discordUserId: string,
+    recommendationId: string,
+    targetStatus: 'PLANNING' | 'WATCHING' = 'PLANNING',
+    lang: BotLang = 'es',
+  ): Promise<RecommendationResponse> {
+    return this.request<RecommendationResponse>({
+      method: 'POST',
+      path: `/recommendations/${encodeURIComponent(recommendationId)}/accept`,
+      body: { targetStatus },
+      discordUserId,
+      lang,
+    });
+  }
+
+  dismissRecommendation(
+    discordUserId: string,
+    recommendationId: string,
+    lang: BotLang = 'es',
+  ): Promise<void> {
+    return this.request<void>({
+      method: 'POST',
+      path: `/recommendations/${encodeURIComponent(recommendationId)}/dismiss`,
+      discordUserId,
+      lang,
+    });
+  }
+
+  getDiscovery(discordUserId: string, lang: BotLang = 'es'): Promise<DiscoveryResponse> {
+    return this.request<DiscoveryResponse>({
+      method: 'GET',
+      path: '/me/discovery',
+      discordUserId,
+      lang,
+    });
+  }
+
   private buildUrl(path: string, query?: QueryParams): string {
     const params = new URLSearchParams();
     if (query) {
@@ -234,16 +352,20 @@ export class AmaneApiClient {
   private async request<T>(options: RequestOptions): Promise<T> {
     const url = this.buildUrl(options.path, options.query);
     const lang = options.lang ?? 'es';
+    const skipAuth = options.skipAuth === true;
+    const maxAttempts = skipAuth ? 1 : 2;
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const accessToken = await this.tokenProvider.getAccessToken();
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       const headers: Record<string, string> = {
         Accept: 'application/json',
         'Accept-Language': lang,
-        Authorization: `Bearer ${accessToken}`,
       };
-      if (options.discordUserId) {
-        headers['X-Discord-User-Id'] = options.discordUserId;
+      if (!skipAuth) {
+        const accessToken = await this.tokenProvider.getAccessToken();
+        headers.Authorization = `Bearer ${accessToken}`;
+        if (options.discordUserId) {
+          headers['X-Discord-User-Id'] = options.discordUserId;
+        }
       }
       if (options.body !== undefined) {
         headers['Content-Type'] = 'application/json';
@@ -260,7 +382,7 @@ export class AmaneApiClient {
         throw new AmaneApiError(0, 'NETWORK_ERROR', 'Network error while contacting Amane API.');
       }
 
-      if (response.status === 401 && attempt === 0) {
+      if (!skipAuth && response.status === 401 && attempt === 0) {
         this.tokenProvider.invalidate();
         continue;
       }

@@ -4,7 +4,7 @@
 - **Fecha:** 2026-12-30
 - **Fase SDD:** Fase 5 — Ecosistema V2.0
 - **Relacionado con:** [ADR-005](./ADR-005-modelo-datos-postgresql-3nf.md), [ADR-006](./ADR-006-manejo-de-errores-dominio-y-rfc9457.md), [ADR-007](./ADR-007-seguridad-oidc-autorizacion-y-rate-limiting.md), [ADR-008](./ADR-008-versionado-api-y-estrategia-testing.md)
-- **Requisitos trazables:** `F-BOT-001..004`, `RN-002..009`, `RN-013..016`, `RN-020..021`, `RN-024..025`, `RN-031`, `RN-033..034`, `RN-039..043`
+- **Requisitos trazables:** `F-BOT-001..007`, `F-PRF-001..003`, `F-TRK-008`, `F-SOC-003`, `F-REC-001`, `RN-002..009`, `RN-012..016`, `RN-020..021`, `RN-024..025`, `RN-031`, `RN-033..034`, `RN-037..047`
 
 ---
 
@@ -52,12 +52,18 @@ Para ello es necesario resolver tres problemas arquitectónicos:
 - **Resolución de destinatarios mencionados en Discord (`/recomendar`):**
   - Se expone `GET /api/v1/bot/discord/users/{discordUserId}` (restringido a `ROLE_DISCORD_BOT` + `X-Discord-User-Id` del emisor) que resuelve el `username` en Amane de un miembro mencionado en Discord **únicamente** si está vinculado, `ACTIVE` y no existe bloqueo silencioso en ninguna dirección entre ambos (`RN-031` → `404 Not Found` uniforme tanto si no está vinculado como si media un bloqueo).
 
-### 2.3 Topología desacoplada (`Amane/discord-bot/`) y privacidad por defecto
+### 2.3 Topología desacoplada (`Amane/discord-bot/`), Rich Embeds y matriz de privacidad
 - **Cliente externo independiente:** El bot vive en `Amane/discord-bot/` implementado en **Node.js 22 + TypeScript + `discord.js` v14 + Vitest**, conectándose a Discord vía Gateway WebSocket (operable en desarrollo local detrás de NAT sin exponer puertos) y comunicándose con el backend **exclusivamente por HTTP `/api/v1`**.
-- **Comandos Slash y reglas de privacidad en canales compartidos:**
+- **Modo invitado (`GUEST`) para exploración pública sin cuenta vinculada:** En las rutas públicas `permitAll()` del catálogo (`GET /api/v1/catalog/suggest`, `GET /api/v1/animes/{animeId}`, `GET /api/v1/animes/{animeId}/episodes`), el cliente HTTP del bot puede operar sin enviar `Authorization` ni `X-Discord-User-Id` cuando el comando no requiere identidad de usuario (`/anime`), permitiendo que cualquier miembro de un servidor explore fichas del catálogo antes de vincular su perfil.
+- **Comandos Slash (localizados `ES` / `en-US` con *Rich Embeds*) y reglas de privacidad en canales compartidos:**
+  - `/ayuda` (EN: `/help`) → **siempre `ephemeral: true`**, sin llamadas a red ni requisito de vinculación; presenta un *Rich Embed* categorizado de los 9 comandos y la guía rápida de `/vincular`.
   - `/vincular codigo:<AMN-XXXXXX>` → **siempre `ephemeral: true`**.
   - `/viendo [accion:ver | sumar] [anime:<búsqueda>] [publico:false]` → por defecto **`ephemeral: true`**. Permite consultar las entradas en `WATCHING` o incrementar `+1` episodio (`PATCH /api/v1/me/list/{animeId}/progress` con Optimistic Locking). Solo admite respuesta visible en el canal (`ephemeral: false`) cuando el usuario selecciona explícitamente `publico: true` **y** su perfil tiene `listVisibility == PUBLIC` (`RN-024`), omitiendo siempre las `notes` privadas (`RN-025`).
+  - `/perfil [usuario_discord:@miembro] [username_amane:<nick>] [publico:false]` (EN: `/profile`) → por defecto **`ephemeral: true`**. Renderiza un *Rich Embed* con las analíticas *on-read* de `ADR-013` (`GET /api/v1/users/{username}`: tiempo visto en días/horas, los 5 estados y `%` de finalización, nota media, Top Géneros, Top Estudios y Vitrina de 5 Favoritos). Solo permite `ephemeral: false` cuando consulta el **perfil propio (`SELF`)** con `publico: true` y `listVisibility == PUBLIC`; toda consulta a perfiles de terceros fuerza **`ephemeral: true`** para mostrar con seguridad el `%` de compatibilidad de gustos (`RN-047`) sin filtrar jamás relaciones `FRIENDS_ONLY` ni bloqueos silenciosos `404` (`RN-031`).
+  - `/anime anime:<búsqueda> [publico:false]` → por defecto **`ephemeral: true`**, permitiendo `publico: true` libremente al tratarse de metadatos públicos del catálogo (`GUEST`). Renderiza un *Rich Embed* con portada (`coverImageUrl`), formato, episodios, estado de emisión, estudios, géneros, Score Bayesiano de Amane vs Global, Índice de Revisitado (`RN-012`) y episodio mejor puntuado estilo IMDb (`ADR-012`).
   - `/recomendar anime:<búsqueda> motivo:<10..280> [usuario_discord:@miembro | username_amane:<nick>]` → **siempre `ephemeral: true`** para no exponer rechazos por privacidad, cuotas (`RN-033..034`), estados previos (`RN-007`) ni bloqueos silenciosos (`RN-031`).
+  - `/buzon [accion:listar | aceptar | descartar] [recomendacion:<autocompletado>]` (EN: `/inbox`) → **siempre `ephemeral: true`**. Consulta recomendaciones recibidas pendientes (`GET /api/v1/recommendations?direction=RECEIVED&status=PENDING`) y permite aceptarlas a `PLANNING` (`POST .../accept`) o descartarlas (`POST .../dismiss`) en un paso (`F-SOC-003`, `RN-009`).
+  - `/descubrir` (EN: `/discover`) → **siempre `ephemeral: true`**. Presenta en un *Rich Embed* las sugerencias personalizadas del motor de afinidad (`GET /api/v1/me/discovery`) con su explicación conversacional bilingüe (`RN-037..038`).
   - `/novedades [seccion:secuelas | top | tendencias]` → **siempre `ephemeral: true`** al consultar secuelas personalizadas (`GET /api/v1/me/news/sequels`, `F-NOT-001`), y permite consultar el Top Comunitario (`GET /api/v1/catalog/top`) o Tendencias (`GET /api/v1/catalog/trending`).
 
 ---

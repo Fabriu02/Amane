@@ -4,6 +4,11 @@ import { handleVincularCommand } from './vincular.js';
 import { handleViendoAutocomplete, handleViendoCommand } from './viendo.js';
 import { handleRecomendarAutocomplete, handleRecomendarCommand } from './recomendar.js';
 import { handleNovedadesCommand } from './novedades.js';
+import { handleAyudaCommand } from './ayuda.js';
+import { handlePerfilCommand } from './perfil.js';
+import { handleAnimeAutocomplete, handleAnimeCommand } from './anime.js';
+import { handleBuzonAutocomplete, handleBuzonCommand } from './buzon.js';
+import { handleDescubrirCommand } from './descubrir.js';
 import { buildReplyOptions } from './reply.js';
 import {
   formatErrorCode,
@@ -70,6 +75,14 @@ export function createInteractionHandler(
           await handleRecomendarAutocomplete(interaction, deps);
           return;
         }
+        if (interaction.commandName === 'anime') {
+          await handleAnimeAutocomplete(interaction, deps);
+          return;
+        }
+        if (interaction.commandName === 'buzon') {
+          await handleBuzonAutocomplete(interaction, deps);
+          return;
+        }
         if (!interaction.responded) {
           await interaction.respond([]);
         }
@@ -89,6 +102,21 @@ export function createInteractionHandler(
             return;
           case 'novedades':
             await handleNovedadesCommand(interaction, deps);
+            return;
+          case 'ayuda':
+            await handleAyudaCommand(interaction, deps);
+            return;
+          case 'perfil':
+            await handlePerfilCommand(interaction, deps);
+            return;
+          case 'anime':
+            await handleAnimeCommand(interaction, deps);
+            return;
+          case 'buzon':
+            await handleBuzonCommand(interaction, deps);
+            return;
+          case 'descubrir':
+            await handleDescubrirCommand(interaction, deps);
             return;
           default: {
             const lang = resolveInteractionLang(interaction.locale, deps.defaultLocale);

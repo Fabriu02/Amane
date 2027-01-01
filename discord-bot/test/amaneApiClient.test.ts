@@ -359,4 +359,181 @@ describe('AmaneApiClient', () => {
       formatApiError(new AmaneApiError(404, 'USER_NOT_FOUND', 'User not found.'), 'es'),
     );
   });
+
+  it('calls GUEST catalog endpoints with skipAuth=true without invoking tokenProvider or sending auth headers', async () => {
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ items: [anime()] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ...anime(),
+          studios: ['Madhouse'],
+          rewatchMetric: { rewatchIndex: 18.5, completedCount: 20, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
+          amaneMetric: { amaneScore: 9.2, voteCount: 45, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          animeId: ANIME_ID,
+          summary: {
+            totalEpisodes: 28,
+            knownEpisodesCount: 28,
+            airedEpisodesCount: 28,
+            ratedEpisodesCount: 28,
+            highestRatedEpisodeNumber: 26,
+            highestRatedEpisodeScore: 9.8,
+            lowestRatedEpisodeNumber: 1,
+            lowestRatedEpisodeScore: 8.1,
+            catalogDegraded: false,
+          },
+        }),
+      );
+
+    const { provider, getAccessToken, invalidate } = createTokenProvider(['jwt-1']);
+    const client = new AmaneApiClient({ baseUrl: BASE_URL, tokenProvider: provider, fetchFn });
+
+    const suggested = await client.suggestAnimesPublic('frieren', 5, 'es');
+    const detail = await client.getAnimeDetailPublic(ANIME_ID, 'en');
+    const episodes = await client.getAnimeEpisodesPublic(ANIME_ID, 'es');
+
+    expect(suggested.items).toHaveLength(1);
+    expect(detail.studios).toEqual(['Madhouse']);
+    expect(episodes.summary.highestRatedEpisodeNumber).toBe(26);
+
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+
+    expect(fetchFn.mock.calls.map((c) => String(c[0]))).toEqual([
+      `${BASE_URL}/catalog/suggest?q=frieren&limit=5`,
+      `${BASE_URL}/animes/${ANIME_ID}`,
+      `${BASE_URL}/animes/${ANIME_ID}/episodes?page=0&size=1`,
+    ]);
+
+    for (const call of fetchFn.mock.calls) {
+      const headers = headersOf(call);
+      const lowerKeys = Object.keys(headers).map((k) => k.toLowerCase());
+      expect(lowerKeys).not.toContain('authorization');
+      expect(lowerKeys).not.toContain('x-discord-user-id');
+      expect(headers.Accept).toBe('application/json');
+    }
+    expect(headersOf(fetchFn.mock.calls[0])['Accept-Language']).toBe('es');
+    expect(headersOf(fetchFn.mock.calls[1])['Accept-Language']).toBe('en');
+  });
+
+  it('does not retry or invalidate token on 401 when skipAuth=true', async () => {
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse(problemBody('UNAUTHORIZED', 'Unauthorized'), 401));
+    const { provider, getAccessToken, invalidate } = createTokenProvider(['jwt-1']);
+    const client = new AmaneApiClient({ baseUrl: BASE_URL, tokenProvider: provider, fetchFn });
+
+    const error = await captureRejection(client.getAnimeDetailPublic(ANIME_ID, 'es'));
+    expect(error).toBeInstanceOf(AmaneApiError);
+    expect((error as AmaneApiError).status).toBe(401);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('sends Bearer auth and X-Discord-User-Id for profile, recommendation inbox, and discovery endpoints', async () => {
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          username: 'sakura',
+          listVisibility: 'PUBLIC',
+          createdAt: '2026-01-01T00:00:00Z',
+          canViewContent: true,
+          stats: {
+            totalEntries: 12,
+            watchingCount: 2,
+            completedCount: 8,
+            planningCount: 2,
+            totalEpisodesWatched: 150,
+            totalRewatches: 1,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          content: [],
+          page: 0,
+          size: 10,
+          totalElements: 0,
+          totalPages: 0,
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 'rec-1',
+          senderUsername: 'kuro',
+          recipientUsername: 'sakura',
+          anime: anime(),
+          reason: 'Excelente serie de fantasía',
+          status: 'ACCEPTED',
+          sentAt: '2026-01-01T00:00:00Z',
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(null, 204))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          coldStart: false,
+          items: [{ anime: anime(), explanation: 'Por tu afinidad con Fantasía' }],
+        }),
+      );
+
+    const { provider } = createTokenProvider(['jwt-1']);
+    const client = new AmaneApiClient({ baseUrl: BASE_URL, tokenProvider: provider, fetchFn });
+
+    const userProfile = await client.getPublicUserProfile(DISCORD_USER_ID, 'sakura', 'es');
+    const inbox = await client.getRecommendationInbox(
+      DISCORD_USER_ID,
+      { direction: 'RECEIVED', status: 'PENDING', size: 10 },
+      'en',
+    );
+    const accepted = await client.acceptRecommendation(DISCORD_USER_ID, 'rec-1', 'PLANNING', 'es');
+    const dismissed = await client.dismissRecommendation(DISCORD_USER_ID, 'rec-2', 'es');
+    const discovery = await client.getDiscovery(DISCORD_USER_ID, 'en');
+
+    expect(userProfile.username).toBe('sakura');
+    expect(inbox.content).toEqual([]);
+    expect(accepted.status).toBe('ACCEPTED');
+    expect(dismissed).toBeUndefined();
+    expect(discovery.items).toHaveLength(1);
+
+    expect(fetchFn.mock.calls.map((c) => String(c[0]))).toEqual([
+      `${BASE_URL}/users/sakura`,
+      `${BASE_URL}/recommendations?direction=RECEIVED&status=PENDING&size=10`,
+      `${BASE_URL}/recommendations/rec-1/accept`,
+      `${BASE_URL}/recommendations/rec-2/dismiss`,
+      `${BASE_URL}/me/discovery`,
+    ]);
+    expect(fetchFn.mock.calls.map((c) => c[1]?.method)).toEqual([
+      'GET',
+      'GET',
+      'POST',
+      'POST',
+      'GET',
+    ]);
+    expect(JSON.parse(String(fetchFn.mock.calls[2]![1]?.body))).toEqual({
+      targetStatus: 'PLANNING',
+    });
+
+    for (const call of fetchFn.mock.calls) {
+      const headers = headersOf(call);
+      expect(headers.Authorization).toBe('Bearer jwt-1');
+      expect(headers['X-Discord-User-Id']).toBe(DISCORD_USER_ID);
+    }
+  });
+
+  it('maps RECOMMENDATION_NOT_FOUND and RECOMMENDATION_ALREADY_PROCESSED in ES and EN', () => {
+    const notFound = new AmaneApiError(404, 'RECOMMENDATION_NOT_FOUND', 'Not found.');
+    const already = new AmaneApiError(409, 'RECOMMENDATION_ALREADY_PROCESSED', 'Processed.');
+
+    expect(formatApiError(notFound, 'es').toLowerCase()).toContain('recomendación');
+    expect(formatApiError(notFound, 'en').toLowerCase()).toContain('recommendation');
+    expect(formatApiError(already, 'es').toLowerCase()).toContain('aceptada o descartada');
+    expect(formatApiError(already, 'en').toLowerCase()).toContain('accepted or dismissed');
+  });
 });

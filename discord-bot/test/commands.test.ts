@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  EmbedBuilder,
   MessageFlags,
   type AutocompleteInteraction,
   type ChatInputCommandInteraction,
@@ -17,12 +18,22 @@ import {
 } from '../src/commands/recomendar.js';
 import { handleViendoAutocomplete, handleViendoCommand } from '../src/commands/viendo.js';
 import { handleVincularCommand } from '../src/commands/vincular.js';
+import { handleAyudaCommand } from '../src/commands/ayuda.js';
+import { handlePerfilCommand } from '../src/commands/perfil.js';
+import { handleAnimeAutocomplete, handleAnimeCommand } from '../src/commands/anime.js';
+import { handleBuzonAutocomplete, handleBuzonCommand } from '../src/commands/buzon.js';
+import { handleDescubrirCommand } from '../src/commands/descubrir.js';
 import type { BotLang } from '../src/i18n/messages.js';
 import type {
+  AnimeDetail,
   AnimeEntryPage,
   AnimeEntryResponse,
+  AnimeEpisodesOverviewResponse,
   AnimeSummary,
   CurrentUserProfile,
+  DiscoveryResponse,
+  PublicUserProfile,
+  RecommendationPage,
   RecommendationResponse,
   SequelAlertPage,
 } from '../src/api/types.js';
@@ -97,6 +108,14 @@ function createMockApi() {
     getSequelAlerts: vi.fn(),
     getCommunityTop: vi.fn(),
     getTrending: vi.fn(),
+    suggestAnimesPublic: vi.fn(),
+    getAnimeDetailPublic: vi.fn(),
+    getAnimeEpisodesPublic: vi.fn(),
+    getPublicUserProfile: vi.fn(),
+    getRecommendationInbox: vi.fn(),
+    acceptRecommendation: vi.fn(),
+    dismissRecommendation: vi.fn(),
+    getDiscovery: vi.fn(),
   };
 }
 
@@ -170,13 +189,14 @@ function createAutocompleteInteraction(
 }
 
 describe('buildSlashCommands', () => {
-  it('serializes the four slash commands with ES/EN localizations and valid options', () => {
+  it('serializes the nine slash commands with ES/EN localizations and valid options', () => {
     const builders = buildSlashCommands();
     const serialized = builders.map((builder) => builder.toJSON());
     expect(() => JSON.stringify(serialized)).not.toThrow();
 
     const parsed = JSON.parse(JSON.stringify(serialized)) as Array<{
       name: string;
+      name_localizations?: Record<string, string>;
       description: string;
       description_localizations?: Record<string, string>;
       options?: Array<{
@@ -186,7 +206,12 @@ describe('buildSlashCommands', () => {
         min_length?: number;
         max_length?: number;
         autocomplete?: boolean;
-        choices?: Array<{ name?: string; value?: string }>;
+        description_localizations?: Record<string, string>;
+        choices?: Array<{
+          name?: string;
+          name_localizations?: Record<string, string>;
+          value?: string;
+        }>;
       }>;
     }>;
     expect(parsed.map((command) => command.name)).toEqual([
@@ -194,10 +219,24 @@ describe('buildSlashCommands', () => {
       'viendo',
       'recomendar',
       'novedades',
+      'ayuda',
+      'perfil',
+      'anime',
+      'buzon',
+      'descubrir',
     ]);
     for (const command of parsed) {
       expect(command.description_localizations?.['en-US']).toBeTruthy();
+      for (const option of command.options ?? []) {
+        expect(option.description_localizations?.['en-US']).toBeTruthy();
+      }
     }
+
+    expect(parsed[4]!.name_localizations?.['en-US']).toBe('help');
+    expect(parsed[5]!.name_localizations?.['en-US']).toBe('profile');
+    expect(parsed[6]!.name_localizations?.['en-US']).toBe('anime');
+    expect(parsed[7]!.name_localizations?.['en-US']).toBe('inbox');
+    expect(parsed[8]!.name_localizations?.['en-US']).toBe('discover');
 
     const vinculoOpciones = parsed[0]!.options ?? [];
     expect(vinculoOpciones).toHaveLength(1);
@@ -246,6 +285,53 @@ describe('buildSlashCommands', () => {
       'top',
       'tendencias',
     ]);
+
+    expect(parsed[4]!.options ?? []).toHaveLength(0);
+
+    const perfilOpciones = parsed[5]!.options ?? [];
+    expect(perfilOpciones.find((o) => o.name === 'usuario_discord')).toMatchObject({
+      type: 6,
+      required: false,
+    });
+    expect(perfilOpciones.find((o) => o.name === 'username_amane')).toMatchObject({
+      type: 3,
+      required: false,
+      min_length: 3,
+      max_length: 20,
+    });
+    expect(perfilOpciones.find((o) => o.name === 'publico')).toMatchObject({
+      type: 5,
+      required: false,
+    });
+
+    const animeOpciones = parsed[6]!.options ?? [];
+    expect(animeOpciones.find((o) => o.name === 'anime')).toMatchObject({
+      type: 3,
+      required: true,
+      autocomplete: true,
+      max_length: 100,
+    });
+    expect(animeOpciones.find((o) => o.name === 'publico')).toMatchObject({
+      type: 5,
+      required: false,
+    });
+
+    const buzonOpciones = parsed[7]!.options ?? [];
+    const buzonAccion = buzonOpciones.find((o) => o.name === 'accion');
+    expect(buzonAccion?.choices?.map((c) => c.value)).toEqual([
+      'listar',
+      'aceptar',
+      'descartar',
+    ]);
+    expect(buzonAccion?.choices?.[0]?.name_localizations?.['en-US']).toBe('View pending');
+    expect(buzonOpciones.find((o) => o.name === 'recomendacion')).toMatchObject({
+      type: 3,
+      required: false,
+      autocomplete: true,
+      max_length: 100,
+    });
+
+    expect(parsed[8]!.options ?? []).toHaveLength(0);
   });
 });
 
@@ -871,5 +957,483 @@ describe('interaction router', () => {
     await handler(asInteraction(interaction, { autocomplete: true, chatInput: false }));
 
     expect(respond).toHaveBeenCalledWith([]);
+  });
+
+  it('routes V2.1 slash commands and autocompletes (/ayuda, /anime, /perfil, /buzon, /descubrir)', async () => {
+    const api = createMockApi();
+    api.suggestAnimesPublic.mockResolvedValue({ items: [anime()] });
+    api.getRecommendationInbox.mockResolvedValue({
+      content: [],
+      page: 0,
+      size: 25,
+      totalElements: 0,
+      totalPages: 0,
+    });
+    api.getDiscovery.mockResolvedValue({ coldStart: true, items: [] });
+
+    const handler = createInteractionHandler(deps(api));
+
+    const animeAc = createAutocompleteInteraction('frie', 'anime');
+    await handler(asInteraction(animeAc.interaction, { autocomplete: true, chatInput: false }));
+    expect(api.suggestAnimesPublic).toHaveBeenCalledWith('frie', 10, 'es');
+
+    const buzonAc = createAutocompleteInteraction('', 'buzon');
+    await handler(asInteraction(buzonAc.interaction, { autocomplete: true, chatInput: false }));
+    expect(api.getRecommendationInbox).toHaveBeenCalled();
+
+    const ayudaCmd = createCommandInteraction({ commandName: 'ayuda' });
+    await handler(asInteraction(ayudaCmd.interaction, { chatInput: true }));
+    expect(ayudaCmd.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+
+    const descubrirCmd = createCommandInteraction({ commandName: 'descubrir' });
+    await handler(asInteraction(descubrirCmd.interaction, { chatInput: true }));
+    expect(api.getDiscovery).toHaveBeenCalledWith(USER_ID, 'es');
+  });
+});
+
+function embedJson(reply: InteractionReplyOptions) {
+  const first = reply.embeds?.[0] as EmbedBuilder | undefined;
+  return first?.toJSON();
+}
+
+describe('/ayuda', () => {
+  it('renders an ephemeral Rich Embed guide in ES and EN without calling the API', async () => {
+    const api = createMockApi();
+
+    const es = createCommandInteraction({ commandName: 'ayuda', locale: 'es-ES' });
+    await handleAyudaCommand(asChatInput(es.interaction), deps(api));
+    expect(es.replies).toHaveLength(1);
+    expect(es.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const esJson = embedJson(es.replies[0]!);
+    expect(esJson?.color).toBe(0xe11d48);
+    expect(esJson?.title).toContain('Guía de Amane Bot');
+    expect(esJson?.fields?.map((f) => f.value).join('\n')).toContain('/vincular');
+    expect(esJson?.fields?.map((f) => f.value).join('\n')).toContain('/perfil');
+    expect(esJson?.fields?.map((f) => f.value).join('\n')).toContain('/anime');
+    expect(esJson?.fields?.map((f) => f.value).join('\n')).toContain('/buzon');
+    expect(esJson?.fields?.map((f) => f.value).join('\n')).toContain('/descubrir');
+
+    const en = createCommandInteraction({ commandName: 'ayuda', locale: 'en-US' });
+    await handleAyudaCommand(asChatInput(en.interaction), deps(api));
+    expect(en.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const enJson = embedJson(en.replies[0]!);
+    expect(enJson?.title).toContain('Amane Bot Guide');
+    expect(enJson?.fields?.map((f) => f.value).join('\n')).toContain('Discord Integration');
+
+    for (const fn of Object.values(api)) {
+      expect(fn).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('/anime', () => {
+  function animeDetail(overrides: Partial<AnimeDetail> = {}): AnimeDetail {
+    return {
+      ...anime({ coverImageUrl: 'https://cdn.amane.test/frieren.jpg' }),
+      season: 'FALL',
+      seasonYear: 2023,
+      genres: ['Adventure', 'Drama', 'Fantasy'],
+      studios: ['Madhouse'],
+      rewatchMetric: { rewatchIndex: 19.4, completedCount: 40, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
+      amaneMetric: { amaneScore: 9.15, voteCount: 120, confidenceLabel: 'REPRESENTATIVE_SAMPLE' },
+      ...overrides,
+    };
+  }
+
+  function episodesOverview(): AnimeEpisodesOverviewResponse {
+    return {
+      animeId: ANIME_ID,
+      summary: {
+        totalEpisodes: 28,
+        knownEpisodesCount: 28,
+        airedEpisodesCount: 28,
+        ratedEpisodesCount: 28,
+        highestRatedEpisodeNumber: 26,
+        highestRatedEpisodeScore: 9.8,
+        lowestRatedEpisodeNumber: 1,
+        lowestRatedEpisodeScore: 8.2,
+        catalogDegraded: false,
+      },
+    };
+  }
+
+  it('autocompletes publicly with suggestAnimesPublic and swallows errors', async () => {
+    const api = createMockApi();
+    api.suggestAnimesPublic.mockResolvedValue({ items: [anime()] });
+    const ok = createAutocompleteInteraction('frie', 'anime', 'en-US');
+    await handleAnimeAutocomplete(ok.interaction as unknown as AutocompleteInteraction, deps(api));
+    expect(api.suggestAnimesPublic).toHaveBeenCalledWith('frie', 10, 'en');
+    expect(ok.respond).toHaveBeenCalledWith([{ name: 'Frieren [TV]', value: ANIME_ID }]);
+
+    api.suggestAnimesPublic.mockRejectedValueOnce(new Error('network down'));
+    const fail = createAutocompleteInteraction('frie', 'anime');
+    await handleAnimeAutocomplete(fail.interaction as unknown as AutocompleteInteraction, deps(api));
+    expect(fail.respond).toHaveBeenCalledWith([]);
+  });
+
+  it('renders a rich Embed ephemerally by default and publicly when publico=true using GUEST endpoints', async () => {
+    const api = createMockApi();
+    api.getAnimeDetailPublic.mockResolvedValue(animeDetail());
+    api.getAnimeEpisodesPublic.mockResolvedValue(episodesOverview());
+
+    const priv = createCommandInteraction({
+      commandName: 'anime',
+      strings: { anime: ANIME_ID },
+    });
+    await handleAnimeCommand(asChatInput(priv.interaction), deps(api));
+
+    expect(api.getAnimeDetailPublic).toHaveBeenCalledWith(ANIME_ID, 'es');
+    expect(api.getAnimeEpisodesPublic).toHaveBeenCalledWith(ANIME_ID, 'es');
+    expect(api.getMe).not.toHaveBeenCalled();
+    expect(priv.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+
+    const json = embedJson(priv.replies[0]!);
+    expect(json?.color).toBe(0xe11d48);
+    expect(json?.title).toBe('Frieren');
+    expect(json?.thumbnail?.url).toBe('https://cdn.amane.test/frieren.jpg');
+    const fieldsText = json?.fields?.map((f) => `${f.name}: ${f.value}`).join('\n') ?? '';
+    expect(fieldsText).toContain('9.15');
+    expect(fieldsText).toContain('19.4%');
+    expect(fieldsText).toContain('Ep. #26');
+    expect(fieldsText).toContain('9.80');
+    expect(fieldsText).toContain('Madhouse');
+    expect(fieldsText).toContain('Adventure, Drama, Fantasy');
+
+    const pub = createCommandInteraction({
+      commandName: 'anime',
+      strings: { anime: 'Frieren' },
+      booleans: { publico: true },
+    });
+    api.suggestAnimesPublic.mockResolvedValue({ items: [anime()] });
+    await handleAnimeCommand(asChatInput(pub.interaction), deps(api));
+
+    expect(api.suggestAnimesPublic).toHaveBeenCalledWith('Frieren', 5, 'es');
+    expect(pub.replies[0]!.flags).toBeUndefined();
+    expect(embedJson(pub.replies[0]!)?.title).toBe('Frieren');
+  });
+
+  it('tolerates getAnimeEpisodesPublic failures without aborting the anime card and skips invalid cover URLs', async () => {
+    const api = createMockApi();
+    api.getAnimeDetailPublic.mockResolvedValue(animeDetail({ coverImageUrl: 'javascript:alert(1)' }));
+    api.getAnimeEpisodesPublic.mockRejectedValue(new AmaneApiError(503, 'JIKAN_UNAVAILABLE', 'Down'));
+
+    const { interaction, replies } = createCommandInteraction({
+      commandName: 'anime',
+      strings: { anime: ANIME_ID },
+    });
+    await handleAnimeCommand(asChatInput(interaction), deps(api));
+
+    expect(replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const json = embedJson(replies[0]!);
+    expect(json?.title).toBe('Frieren');
+    expect(json?.thumbnail).toBeUndefined();
+    expect(json?.fields?.some((f) => f.name.includes('Mejor Episodio'))).toBe(false);
+  });
+
+  it('replies ephemerally with ANIME_NOT_FOUND when suggestAnimesPublic returns empty', async () => {
+    const api = createMockApi();
+    api.suggestAnimesPublic.mockResolvedValue({ items: [] });
+
+    const { interaction, replies } = createCommandInteraction({
+      commandName: 'anime',
+      strings: { anime: 'nonexistent' },
+      booleans: { publico: true },
+    });
+    await handleAnimeCommand(asChatInput(interaction), deps(api));
+
+    expect(replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(replies[0]!.content).toContain('No se encontró el anime');
+  });
+});
+
+describe('/perfil', () => {
+  function publicProfile(overrides: Partial<PublicUserProfile> = {}): PublicUserProfile {
+    return {
+      username: 'sakura',
+      bio: 'Amante del slice of life',
+      listVisibility: 'PUBLIC',
+      createdAt: '2026-01-01T00:00:00Z',
+      canViewContent: true,
+      stats: {
+        totalEntries: 20,
+        watchingCount: 3,
+        completedCount: 12,
+        planningCount: 4,
+        onHoldCount: 1,
+        droppedCount: 0,
+        scoredEntriesCount: 11,
+        totalEpisodesWatched: 310,
+        totalMinutesWatched: 1500,
+        totalRewatches: 2,
+        meanScore: 8.45,
+        completionRatePercent: 60.0,
+        topGenres: [{ genre: 'Fantasy', count: 8, minutesWatched: 600, meanScore: 8.7 }],
+        topStudios: [{ studio: 'Madhouse', count: 5, meanScore: 9.0 }],
+      },
+      favorites: [anime(), anime({ id: OTHER_ANIME_ID, canonicalTitle: 'Steins;Gate' })],
+      socialContext: {
+        relationship: 'SELF',
+        friendshipId: null,
+        compatibilityPercent: null,
+        sharedAnimesCount: 0,
+      },
+      ...overrides,
+    };
+  }
+
+  it('shows own profile ephemerally by default and publicly only when publico=true and listVisibility=PUBLIC', async () => {
+    const api = createMockApi();
+    api.getMe.mockResolvedValue(profile({ username: 'sakura', listVisibility: 'PUBLIC' }));
+    api.getPublicUserProfile.mockResolvedValue(publicProfile());
+
+    const priv = createCommandInteraction({ commandName: 'perfil' });
+    await handlePerfilCommand(asChatInput(priv.interaction), deps(api));
+    expect(priv.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const json = embedJson(priv.replies[0]!);
+    expect(json?.title).toBe('👤 @sakura');
+    const fieldsText = json?.fields?.map((f) => `${f.name}: ${f.value}`).join('\n') ?? '';
+    expect(fieldsText).toContain('1 d 1 h');
+    expect(fieldsText).toContain('310 eps');
+    expect(fieldsText).toContain('8.45');
+    expect(fieldsText).toContain('Fantasy');
+    expect(fieldsText).toContain('Madhouse');
+    expect(fieldsText).toContain('Steins;Gate');
+
+    const pub = createCommandInteraction({ commandName: 'perfil', booleans: { publico: true } });
+    await handlePerfilCommand(asChatInput(pub.interaction), deps(api));
+    expect(pub.replies[0]!.flags).toBeUndefined();
+
+    api.getMe.mockResolvedValueOnce(profile({ username: 'sakura', listVisibility: 'FRIENDS_ONLY' }));
+    const forcedPriv = createCommandInteraction({
+      commandName: 'perfil',
+      booleans: { publico: true },
+    });
+    await handlePerfilCommand(asChatInput(forcedPriv.interaction), deps(api));
+    expect(forcedPriv.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(forcedPriv.replies[0]!.content).toContain('PUBLIC');
+  });
+
+  it('resolves third-party Discord user, displays compatibility % and ALWAYS enforces ephemeral even if publico=true', async () => {
+    const api = createMockApi();
+    api.resolveDiscordUser.mockResolvedValue({ username: 'kuro' });
+    api.getPublicUserProfile.mockResolvedValue(
+      publicProfile({
+        username: 'kuro',
+        socialContext: {
+          relationship: 'FRIENDS',
+          friendshipId: 'fr-1',
+          compatibilityPercent: 87.5,
+          sharedAnimesCount: 14,
+        },
+      }),
+    );
+
+    const { interaction, replies } = createCommandInteraction({
+      commandName: 'perfil',
+      users: { usuario_discord: { id: OTHER_DISCORD_ID } },
+      booleans: { publico: true },
+    });
+    await handlePerfilCommand(asChatInput(interaction), deps(api));
+
+    expect(api.resolveDiscordUser).toHaveBeenCalledWith(USER_ID, OTHER_DISCORD_ID, 'es');
+    expect(api.getPublicUserProfile).toHaveBeenCalledWith(USER_ID, 'kuro', 'es');
+    expect(replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(replies[0]!.content).toContain('🔒');
+
+    const json = embedJson(replies[0]!);
+    const fieldsText = json?.fields?.map((f) => `${f.name}: ${f.value}`).join('\n') ?? '';
+    expect(fieldsText).toContain('87.5%');
+    expect(fieldsText).toContain('14 animes en común');
+  });
+
+  it('handles private third-party profiles (canViewContent=false) without leaking stats', async () => {
+    const api = createMockApi();
+    api.getPublicUserProfile.mockResolvedValue(
+      publicProfile({
+        username: 'kuro',
+        listVisibility: 'PRIVATE',
+        canViewContent: false,
+        socialContext: { relationship: 'NONE', sharedAnimesCount: 0 },
+      }),
+    );
+
+    const { interaction, replies } = createCommandInteraction({
+      commandName: 'perfil',
+      strings: { username_amane: 'kuro' },
+    });
+    await handlePerfilCommand(asChatInput(interaction), deps(api));
+
+    expect(replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const json = embedJson(replies[0]!);
+    expect(json?.description).toContain('PRIVATE');
+    expect(json?.fields ?? []).toHaveLength(0);
+  });
+
+  it('rejects both options together and propagates 404 USER_NOT_FOUND uniformly without mentioning blocks (RN-031)', async () => {
+    const api = createMockApi();
+
+    const both = createCommandInteraction({
+      commandName: 'perfil',
+      strings: { username_amane: 'kuro' },
+      users: { usuario_discord: { id: OTHER_DISCORD_ID } },
+    });
+    await handlePerfilCommand(asChatInput(both.interaction), deps(api));
+    expect(both.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(api.resolveDiscordUser).not.toHaveBeenCalled();
+
+    api.resolveDiscordUser.mockRejectedValue(
+      new AmaneApiError(404, 'USER_NOT_FOUND', 'Blocked silently.'),
+    );
+    const blocked = createCommandInteraction({
+      commandName: 'perfil',
+      users: { usuario_discord: { id: OTHER_DISCORD_ID } },
+    });
+    await handlePerfilCommand(asChatInput(blocked.interaction), deps(api));
+    expect(blocked.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(blocked.replies[0]!.content).not.toMatch(/bloque/i);
+  });
+});
+
+describe('/buzon', () => {
+  const recItem: RecommendationResponse = {
+    id: 'rec-uuid-1',
+    senderUsername: 'kuro',
+    recipientUsername: 'sakura',
+    anime: anime(),
+    reason: 'Te va a encantar la banda sonora',
+    status: 'PENDING',
+    sentAt: '2026-01-01T00:00:00Z',
+  };
+
+  function recPage(items: RecommendationResponse[] = [recItem]): RecommendationPage {
+    return {
+      content: items,
+      page: 0,
+      size: 10,
+      totalElements: items.length,
+      totalPages: items.length > 0 ? 1 : 0,
+    };
+  }
+
+  it('lists pending recommendations ephemerally and handles empty inbox', async () => {
+    const api = createMockApi();
+    api.getRecommendationInbox.mockResolvedValueOnce(recPage([recItem]));
+
+    const withItems = createCommandInteraction({ commandName: 'buzon' });
+    await handleBuzonCommand(asChatInput(withItems.interaction), deps(api));
+    expect(api.getRecommendationInbox).toHaveBeenCalledWith(
+      USER_ID,
+      { direction: 'RECEIVED', status: 'PENDING', size: 10 },
+      'es',
+    );
+    expect(withItems.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const json = embedJson(withItems.replies[0]!);
+    expect(json?.title).toContain('Buzón');
+    expect(json?.fields?.[0]?.name).toContain('Frieren');
+    expect(json?.fields?.[0]?.name).toContain('@kuro');
+    expect(json?.fields?.[0]?.value).toContain('banda sonora');
+
+    api.getRecommendationInbox.mockResolvedValueOnce(recPage([]));
+    const empty = createCommandInteraction({ commandName: 'buzon', locale: 'en-US' });
+    await handleBuzonCommand(asChatInput(empty.interaction), deps(api));
+    expect(empty.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(embedJson(empty.replies[0]!)?.description).toContain('up to date');
+  });
+
+  it('autocompletes pending recommendations, filters by query, and recovers from errors', async () => {
+    const api = createMockApi();
+    api.getRecommendationInbox.mockResolvedValueOnce(
+      recPage([
+        recItem,
+        { ...recItem, id: 'rec-uuid-2', senderUsername: 'hana', anime: anime({ canonicalTitle: 'Monster' }) },
+      ]),
+    );
+    const ok = createAutocompleteInteraction('kuro', 'buzon');
+    await handleBuzonAutocomplete(ok.interaction as unknown as AutocompleteInteraction, deps(api));
+    expect(ok.respond).toHaveBeenCalledWith([
+      { name: 'Frieren — de @kuro', value: 'rec-uuid-1' },
+    ]);
+
+    api.getRecommendationInbox.mockRejectedValueOnce(new Error('boom'));
+    const fail = createAutocompleteInteraction('', 'buzon');
+    await handleBuzonAutocomplete(fail.interaction as unknown as AutocompleteInteraction, deps(api));
+    expect(fail.respond).toHaveBeenCalledWith([]);
+  });
+
+  it('accepts to PLANNING and dismisses recommendations ephemerally, requiring recomendacion id', async () => {
+    const api = createMockApi();
+    api.acceptRecommendation.mockResolvedValue({ ...recItem, status: 'ACCEPTED' });
+    api.dismissRecommendation.mockResolvedValue(undefined);
+
+    const missing = createCommandInteraction({
+      commandName: 'buzon',
+      strings: { accion: 'aceptar' },
+    });
+    await handleBuzonCommand(asChatInput(missing.interaction), deps(api));
+    expect(missing.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(api.acceptRecommendation).not.toHaveBeenCalled();
+
+    const accepted = createCommandInteraction({
+      commandName: 'buzon',
+      strings: { accion: 'aceptar', recomendacion: 'rec-uuid-1' },
+    });
+    await handleBuzonCommand(asChatInput(accepted.interaction), deps(api));
+    expect(api.acceptRecommendation).toHaveBeenCalledWith(USER_ID, 'rec-uuid-1', 'PLANNING', 'es');
+    expect(accepted.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(embedJson(accepted.replies[0]!)?.description).toContain('PLANNING');
+
+    const dismissed = createCommandInteraction({
+      commandName: 'buzon',
+      strings: { accion: 'descartar', recomendacion: 'rec-uuid-1' },
+    });
+    await handleBuzonCommand(asChatInput(dismissed.interaction), deps(api));
+    expect(api.dismissRecommendation).toHaveBeenCalledWith(USER_ID, 'rec-uuid-1', 'es');
+    expect(dismissed.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(embedJson(dismissed.replies[0]!)?.title).toContain('descartada');
+  });
+});
+
+describe('/descubrir', () => {
+  it('shows affinity recommendations with explanations and coldStart notice always ephemerally', async () => {
+    const api = createMockApi();
+    const coldResponse: DiscoveryResponse = {
+      coldStart: true,
+      items: [
+        { anime: anime(), explanation: 'Muy valorada por la comunidad en Fantasía.' },
+      ],
+    };
+    api.getDiscovery.mockResolvedValueOnce(coldResponse);
+
+    const cold = createCommandInteraction({ commandName: 'descubrir' });
+    await handleDescubrirCommand(asChatInput(cold.interaction), deps(api));
+    expect(api.getDiscovery).toHaveBeenCalledWith(USER_ID, 'es');
+    expect(cold.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const coldJson = embedJson(cold.replies[0]!);
+    expect(coldJson?.color).toBe(0xe11d48);
+    expect(coldJson?.description).toContain('al menos 3 animes');
+    expect(coldJson?.fields?.[0]?.name).toContain('Frieren');
+    expect(coldJson?.fields?.[0]?.value).toContain('Fantasía');
+
+    api.getDiscovery.mockResolvedValueOnce({
+      coldStart: false,
+      items: [{ anime: anime(), explanation: 'Matches your Fantasy taste.' }],
+    });
+    const warm = createCommandInteraction({ commandName: 'descubrir', locale: 'en-US' });
+    await handleDescubrirCommand(asChatInput(warm.interaction), deps(api));
+    expect(warm.replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    const warmJson = embedJson(warm.replies[0]!);
+    expect(warmJson?.description).toBeUndefined();
+    expect(warmJson?.fields?.[0]?.value).toContain('Matches your Fantasy taste.');
+  });
+
+  it('replies ephemerally on API errors', async () => {
+    const api = createMockApi();
+    api.getDiscovery.mockRejectedValue(
+      new AmaneApiError(403, 'DISCORD_ACCOUNT_NOT_LINKED', 'Not linked.'),
+    );
+    const { interaction, replies } = createCommandInteraction({ commandName: 'descubrir' });
+    await handleDescubrirCommand(asChatInput(interaction), deps(api));
+    expect(replies[0]!.flags).toBe(MessageFlags.Ephemeral);
+    expect(replies[0]!.content).toContain('/vincular');
   });
 });

@@ -77,3 +77,21 @@
     - Sincronizar `Roadmap_decisiones.md`, `AGENTS.md`, `Amane/README.md`, persistir en Engram y cerrar con commit convencional limpio.
   - **Criterio `Given / When / Then`:**
     - *Given* toda la Fase 6 implementada, *When* corre `verify-all.ps1`, *Then* los 4 quality gates terminan en `PASS` con cobertura JaCoCo dentro de umbral.
+
+---
+
+## Bloque 5 — Expansión V2.1 del Bot Oficial de Discord con Rich Embeds (`F-BOT-005..007`, `ADR-010`, `ADR-012`, `ADR-013`)
+
+- [x] **T-046 — Comandos `/ayuda`, `/perfil`, `/anime`, `/buzon` y `/descubrir` con Rich Embeds (`ES/EN`) y privacidad efímera:**
+  - **Requisitos / Invariantes:** `F-BOT-005..007`, `F-PRF-001..003`, `F-TRK-008`, `F-SOC-003`, `F-REC-001`, `RN-009`, `RN-012`, `RN-024..025`, `RN-031`, `RN-037..038`, `RN-045..047`, `ADR-010`, `ADR-012`, `ADR-013`.
+  - **Alcance (`Amane/discord-bot/`):**
+    - Extender `src/api/types.ts` y `src/api/amaneApiClient.ts` alineados 1:1 con `openapi.yaml v1.4.0`: `getPublicUserProfile(discordUserId, username, lang)`, `getAnimeDetailPublic(animeId, lang)`, `getAnimeEpisodesPublic(animeId, lang)` y `suggestAnimesPublic(q, limit, lang)` (modo `GUEST` sin `Authorization` ni `X-Discord-User-Id`), `getRecommendationInbox(discordUserId, params, lang)`, `acceptRecommendation(discordUserId, recommendationId, targetStatus, lang)`, `dismissRecommendation(discordUserId, recommendationId, lang)` y `getDiscovery(discordUserId, lang)`.
+    - Implementar los 5 nuevos comandos con `EmbedBuilder` (`discord.js` v14), localizaciones de comando/opciones `ES` / `en-US` y enrutamiento completo en `definitions.ts` y `router.ts`:
+      - `/ayuda` (`en-US: help`): Embed categorizado de los 9 comandos + guía rápida de `/vincular`, siempre `ephemeral: true` y sin requerir cuenta vinculada.
+      - `/perfil` (`en-US: profile`): Embed analítico con días/horas vistas, 5 estados + `%` finalización, nota media, Top Géneros/Estudios, Vitrina de 5 Favoritos y `%` de compatibilidad con amigos; `publico: true` permitido solo en perfil propio con `listVisibility === 'PUBLIC'`; terceros estrictamente `ephemeral: true`.
+      - `/anime`: Embed visual en modo `GUEST` (usable sin cuenta vinculada) con autocompletado de catálogo, portada `thumbnail`, formato, episodios, emisión, estudios, géneros, Score Amane vs Global, Índice de Revisitado y mejor episodio IMDb; `ephemeral: true` por defecto con `publico: true` habilitado.
+      - `/buzon` (`en-US: inbox`): listado de recomendaciones pendientes recibidas + autocompletado para aceptar a `PLANNING` o descartar en 1 paso; siempre `ephemeral: true`.
+      - `/descubrir` (`en-US: discover`): Embed con sugerencias del motor de afinidad y explicación natural `ES`/`EN` (o estado `coldStart`); siempre `ephemeral: true`.
+    - Cubrir todos los flujos, localizaciones y reglas de privacidad con tests unitarios en `Amane/discord-bot/test/` verificando `npm test`, `npm run typecheck` y `npm run build`.
+  - **Criterio `Given / When / Then`:**
+    - *Given* cualquier miembro en Discord sin cuenta vinculada, *When* ejecuta `/ayuda` o `/anime`, *Then* recibe el *Rich Embed* correspondiente sin error `DISCORD_ACCOUNT_NOT_LINKED`; *Given* un usuario vinculado que ejecuta `/perfil` hacia otro miembro o `/buzon` / `/descubrir`, *Then* recibe siempre respuesta `ephemeral: true` respetando `RN-024..025` y `RN-031`.
