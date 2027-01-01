@@ -14,6 +14,7 @@ import io.github.resilience4j.retry.RetryConfig;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -25,8 +26,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
@@ -72,7 +74,7 @@ public class JikanEpisodeCatalogAdapter implements AnimeEpisodeCatalogPort {
                         .build()),
                 Retry.of("jikanEpisodes", RetryConfig.custom()
                         .maxAttempts(2) // 1 initial + 1 retry on transient errors only (ADR-012)
-                        .intervalFunction(IntervalFunction.ofExponentialBackoff(Duration.ofMillis(250), 2.0))
+                        .intervalFunction(IntervalFunction.ofExponentialBackoff(Duration.ofMillis(600), 2.0))
                         .retryExceptions(JikanException.Transient.class)
                         .build())
         );
@@ -89,13 +91,26 @@ public class JikanEpisodeCatalogAdapter implements AnimeEpisodeCatalogPort {
         this.circuitBreaker = circuitBreaker;
         this.retry = retry;
 
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(
-                properties.getConnectTimeout() == null ? 3000 : properties.getConnectTimeout().toMillis()));
-        factory.setReadTimeout(Duration.ofMillis(
-                properties.getReadTimeout() == null ? 4000 : properties.getReadTimeout().toMillis()));
+        Duration connectTimeout = properties.getConnectTimeout() == null
+                ? Duration.ofSeconds(3)
+                : properties.getConnectTimeout();
+        Duration readTimeout = properties.getReadTimeout() == null
+                ? Duration.ofSeconds(8)
+                : properties.getReadTimeout();
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(connectTimeout)
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(readTimeout);
+
+        String userAgent = (properties.getUserAgent() == null || properties.getUserAgent().isBlank())
+                ? "Amane/2.1 (+https://github.com/amane)"
+                : properties.getUserAgent().trim();
+
         this.restClient = RestClient.builder()
-                .baseUrl(properties.getBaseUrl())
+                .baseUrl(normalizeBaseUrl(properties.getBaseUrl()))
+                .defaultHeader(HttpHeaders.USER_AGENT, userAgent)
                 .requestFactory(factory)
                 .build();
         this.outboundRateLimiter = Bucket.builder()
@@ -132,9 +147,10 @@ public class JikanEpisodeCatalogAdapter implements AnimeEpisodeCatalogPort {
         boolean hasNextPage = true;
         try {
             while (hasNextPage && page <= maxPages) {
-                if (!outboundRateLimiter.tryConsume(1)) {
-                    log.warn("Local outbound Jikan rate limit exceeded for malId={}; degrading episodes", normalizedMalId);
-                    return new EpisodeFetchResult(List.of(), true);
+                if (!acquireRateLimitPermit()) {
+                    log.warn("Local outbound Jikan rate limit exceeded for malId={} at page={}; returning {} partial episodes",
+                            normalizedMalId, page, episodes.size());
+                    return new EpisodeFetchResult(List.copyOf(episodes), true);
                 }
                 String body = executeRequest(normalizedMalId, page);
                 JsonNode root = parseJson(body);
@@ -147,13 +163,38 @@ public class JikanEpisodeCatalogAdapter implements AnimeEpisodeCatalogPort {
                 hasNextPage = root.path("pagination").path("has_next_page").asBoolean(false);
                 page++;
             }
-            return new EpisodeFetchResult(episodes, false);
+            return new EpisodeFetchResult(List.copyOf(episodes), false);
         } catch (JikanException.NotFound ex) {
-            return new EpisodeFetchResult(List.of(), false);
+            return new EpisodeFetchResult(List.copyOf(episodes), false);
         } catch (RuntimeException ex) {
-            log.warn("Jikan episode fetch degraded for malId={}: {}", normalizedMalId, ex.getMessage());
-            return new EpisodeFetchResult(List.of(), true);
+            log.warn("Jikan episode fetch degraded for malId={} at page={}: {}",
+                    normalizedMalId, page, ex.getMessage());
+            return new EpisodeFetchResult(List.copyOf(episodes), true);
         }
+    }
+
+    private boolean acquireRateLimitPermit() {
+        Duration maxWait = properties.getRateLimitMaxWait();
+        if (maxWait == null || maxWait.isZero() || maxWait.isNegative()) {
+            return outboundRateLimiter.tryConsume(1);
+        }
+        try {
+            return outboundRateLimiter.asBlocking().tryConsume(1, maxWait);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private static String normalizeBaseUrl(String rawBaseUrl) {
+        if (rawBaseUrl == null || rawBaseUrl.isBlank()) {
+            return "https://api.tenrai.org/v1";
+        }
+        String trimmed = rawBaseUrl.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 
     private String executeRequest(String malId, int page) {

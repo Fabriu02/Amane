@@ -125,12 +125,28 @@ public class EpisodePersistenceAdapter implements AnimeEpisodeRepositoryPort, An
                         )
                         ON CONFLICT (anime_id, episode_number)
                         DO UPDATE SET
-                            title = EXCLUDED.title,
-                            romanji_title = EXCLUDED.romanji_title,
-                            aired_date = EXCLUDED.aired_date,
-                            is_filler = EXCLUDED.is_filler,
-                            is_recap = EXCLUDED.is_recap,
-                            external_score = EXCLUDED.external_score,
+                            title = COALESCE(EXCLUDED.title, anime_episodes.title),
+                            romanji_title = COALESCE(EXCLUDED.romanji_title, anime_episodes.romanji_title),
+                            aired_date = COALESCE(EXCLUDED.aired_date, anime_episodes.aired_date),
+                            is_filler = CASE
+                                WHEN EXCLUDED.title IS NULL
+                                 AND EXCLUDED.romanji_title IS NULL
+                                 AND EXCLUDED.aired_date IS NULL
+                                 AND EXCLUDED.external_score IS NULL
+                                 AND NOT EXCLUDED.is_filler
+                                THEN anime_episodes.is_filler
+                                ELSE EXCLUDED.is_filler
+                            END,
+                            is_recap = CASE
+                                WHEN EXCLUDED.title IS NULL
+                                 AND EXCLUDED.romanji_title IS NULL
+                                 AND EXCLUDED.aired_date IS NULL
+                                 AND EXCLUDED.external_score IS NULL
+                                 AND NOT EXCLUDED.is_recap
+                                THEN anime_episodes.is_recap
+                                ELSE EXCLUDED.is_recap
+                            END,
+                            external_score = COALESCE(EXCLUDED.external_score, anime_episodes.external_score),
                             synced_at = EXCLUDED.synced_at
                         """)
                         .setParameter("id", idGeneratorPort.nextId())

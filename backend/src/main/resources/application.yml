@@ -42,10 +42,12 @@ amane:
       connect-timeout-ms: 3000
       read-timeout-ms: 5000
   jikan:
-    base-url: ${AMANE_JIKAN_BASE_URL:https://api.jikan.moe/v4}
+    base-url: ${AMANE_JIKAN_BASE_URL:https://api.tenrai.org/v1}
     connect-timeout: 3s
-    read-timeout: 4s
+    read-timeout: 8s
+    rate-limit-max-wait: 2500ms
     max-pages: 15
+    user-agent: ${AMANE_JIKAN_USER_AGENT:Amane/2.1 (+https://github.com/amane)}
   security:
     cors:
       allowed-origins: ${AMANE_CORS_ORIGINS:http://localhost:3000,http://localhost:5173}

@@ -148,6 +148,12 @@ class EpisodePersistenceAdapterTest {
 
         assertThat(stored).hasSize(1);
         verify(query, times(1)).executeUpdate();
+        org.mockito.ArgumentCaptor<String> sqlCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager, org.mockito.Mockito.atLeastOnce()).createNativeQuery(sqlCaptor.capture());
+        assertThat(sqlCaptor.getAllValues())
+                .anySatisfy(sql -> assertThat(sql)
+                        .contains("COALESCE(EXCLUDED.title, anime_episodes.title)")
+                        .contains("COALESCE(EXCLUDED.external_score, anime_episodes.external_score)"));
         adapter.upsertEpisodes(animeId, null, NOW);
         verify(query, times(1)).executeUpdate();
     }

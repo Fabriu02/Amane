@@ -14,7 +14,7 @@
   - **Alcance (`Amane/backend/`):**
     - Crear migración Flyway `V004__episodes_ratings_and_profile_favorites.sql` con `animes.episodes_synced_at`, `anime_episodes` (`UNIQUE(anime_id, episode_number)`), `anime_episode_ratings` (`UNIQUE(user_id, anime_id, episode_number)` + FK compuesta a `anime_episodes`) y `user_favorite_animes` (`PRIMARY KEY (user_id, display_order)`, `UNIQUE(user_id, anime_id)`).
     - Implementar modelos puros en `com.amane.domain.model` (`AnimeEpisode`, `AnimeEpisodeRating`, `ExternalEpisodeData`), política `BayesianEpisodeScoreCalculator` ($C = 5$, etiquetas `IN_CALIBRATION` / `REPRESENTATIVE_SAMPLE` y prior `amane_score -> global_score -> 7.00`), y puertos `AnimeEpisodeCatalogPort`, `AnimeEpisodeRepositoryPort`, `AnimeEpisodeRatingRepositoryPort`.
-    - Implementar `JikanEpisodeCatalogAdapter` (`GET /v4/anime/{malId}/episodes?page={p}`) con `Bucket4j` (2 req/s, 45 req/min), `Resilience4j` (timeout 4s, retry 1, CircuitBreaker), normalización `score * 2.0` a escala `1..10`, fallback determinístico `1..N` y tests con `WireMock`.
+    - Implementar `JikanEpisodeCatalogAdapter` (`GET /v4/anime/{malId}/episodes?page={p}`) con `Bucket4j` (2 req/s, 45 req/min con pacing bloqueante acotado), `Resilience4j` (read-timeout 8s, retry 1, CircuitBreaker), normalización `score * 2.0` a escala `1..10`, fallback determinístico `1..N` no destructivo (`COALESCE`) y tests con `WireMock`.
   - **Criterio `Given / When / Then`:**
     - *Given* un anime con `malId` en `anime_external_ids`, *When* `JikanEpisodeCatalogAdapter` consulta Jikan v4, *Then* mapea títulos, fechas, `filler`, `recap` y normaliza `score` `1..5` a `1.00..10.00`; *Given* caída o `429` de Jikan, *Then* degrada sin excepción activando el fallback local.
 

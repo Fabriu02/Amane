@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,6 +41,7 @@ public class EpisodeService implements GetAnimeEpisodesUseCase, ManageAnimeEpiso
 
     private static final int MAX_FALLBACK_EPISODE_NUMBER = 2000;
     private static final int DEFAULT_PAGE_SIZE = 25;
+    private static final int SYNC_LOCK_STRIPES = 64;
 
     private final AnimeRepositoryPort animeRepositoryPort;
     private final AnimeEpisodeCatalogPort episodeCatalogPort;
@@ -47,6 +49,7 @@ public class EpisodeService implements GetAnimeEpisodesUseCase, ManageAnimeEpiso
     private final AnimeEpisodeRatingRepositoryPort ratingRepositoryPort;
     private final ClockPort clockPort;
     private final BayesianEpisodeScoreCalculator scoreCalculator = new BayesianEpisodeScoreCalculator();
+    private final ReentrantLock[] syncLocks = createSyncLocks();
 
     public EpisodeService(
             AnimeRepositoryPort animeRepositoryPort,
@@ -244,14 +247,25 @@ public class EpisodeService implements GetAnimeEpisodesUseCase, ManageAnimeEpiso
     }
 
     private SyncOutcome ensureEpisodesHydrated(Anime anime, Instant now) {
-        Optional<Instant> syncedAtOpt = episodeRepositoryPort.findEpisodesSyncedAt(anime.id());
-        if (syncedAtOpt.isPresent() && !syncedAtOpt.get().plus(episodeTtl(anime.airingStatus())).isBefore(now)) {
-            boolean authoritative = anime.catalogStatus() == CatalogStatus.LINKED
-                    && anime.externalIds().malId() != null
-                    && !anime.externalIds().malId().isBlank();
-            return new SyncOutcome(false, false, true, authoritative);
+        Optional<Instant> fastSyncedAt = episodeRepositoryPort.findEpisodesSyncedAt(anime.id());
+        if (isSyncFresh(fastSyncedAt, anime.airingStatus(), now)) {
+            return new SyncOutcome(false, false, true, isAuthoritativeExternal(anime));
         }
 
+        ReentrantLock lock = syncLocks[Math.floorMod(anime.id().hashCode(), SYNC_LOCK_STRIPES)];
+        lock.lock();
+        try {
+            Optional<Instant> syncedAtOpt = episodeRepositoryPort.findEpisodesSyncedAt(anime.id());
+            if (isSyncFresh(syncedAtOpt, anime.airingStatus(), now)) {
+                return new SyncOutcome(false, false, true, isAuthoritativeExternal(anime));
+            }
+            return performEpisodesSync(anime, syncedAtOpt, now);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private SyncOutcome performEpisodesSync(Anime anime, Optional<Instant> syncedAtOpt, Instant now) {
         if (anime.airingStatus() == AiringStatus.NOT_YET_AIRED) {
             if (safeList(episodeRepositoryPort.findAllByAnimeIdOrderByNumber(anime.id())).isEmpty()) {
                 episodeRepositoryPort.updateEpisodesSyncedAt(anime.id(), now);
@@ -260,9 +274,7 @@ public class EpisodeService implements GetAnimeEpisodesUseCase, ManageAnimeEpiso
         }
 
         String malId = anime.externalIds().malId();
-        boolean canQueryExternal = anime.catalogStatus() == CatalogStatus.LINKED
-                && malId != null
-                && !malId.isBlank();
+        boolean canQueryExternal = isAuthoritativeExternal(anime);
 
         List<ExternalEpisodeData> externalEpisodes = List.of();
         boolean degraded = false;
@@ -291,6 +303,25 @@ public class EpisodeService implements GetAnimeEpisodesUseCase, ManageAnimeEpiso
 
         boolean catalogDegraded = !hadPriorSync;
         return new SyncOutcome(catalogDegraded, true, hadPriorSync, false);
+    }
+
+    private boolean isSyncFresh(Optional<Instant> syncedAtOpt, AiringStatus airingStatus, Instant now) {
+        return syncedAtOpt.isPresent()
+                && !syncedAtOpt.get().plus(episodeTtl(airingStatus)).isBefore(now);
+    }
+
+    private boolean isAuthoritativeExternal(Anime anime) {
+        return anime.catalogStatus() == CatalogStatus.LINKED
+                && anime.externalIds().malId() != null
+                && !anime.externalIds().malId().isBlank();
+    }
+
+    private static ReentrantLock[] createSyncLocks() {
+        ReentrantLock[] locks = new ReentrantLock[SYNC_LOCK_STRIPES];
+        for (int i = 0; i < SYNC_LOCK_STRIPES; i++) {
+            locks[i] = new ReentrantLock();
+        }
+        return locks;
     }
 
     private List<ExternalEpisodeData> buildCombinedEpisodes(Anime anime, List<ExternalEpisodeData> externalEpisodes) {

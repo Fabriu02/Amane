@@ -92,7 +92,7 @@ The **Java** business core is completely decoupled from delivery mechanisms and 
    ```bash
    docker compose up -d postgres keycloak
    ```
-   Or launch the containerized Web + Backend + DB + IdP stack:
+   Or launch the containerized Web + Backend + DB + IdP stack (uses `https://api.tenrai.org/v1` Jikan v4-compatible episode feed by default; add `--profile jikan-local` and `AMANE_JIKAN_BASE_URL=http://jikan-rest:8080/v4` or `http://localhost:8085/v4` to self-host `jikanme/jikan-rest` + Redis locally):
    ```bash
    docker compose --profile full up --build
    ```
@@ -215,7 +215,7 @@ El núcleo del sistema en **Java** está completamente desacoplado de las interf
    ```bash
    docker compose up -d postgres keycloak
    ```
-   O para levantar el stack completo contenedorizado (Web + Backend + Base de Datos + IdP):
+   O para levantar el stack completo contenedorizado (Web + Backend + Base de Datos + IdP; usa `https://api.tenrai.org/v1` compatible Jikan v4 por defecto para episodios, o sumá `--profile jikan-local` con `AMANE_JIKAN_BASE_URL=http://jikan-rest:8080/v4` / `http://localhost:8085/v4` para autoalojar `jikanme/jikan-rest` + Redis):
    ```bash
    docker compose --profile full up --build
    ```

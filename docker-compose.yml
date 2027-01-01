@@ -48,6 +48,7 @@ services:
       OIDC_ISSUER_URI: http://localhost:8180/realms/amane
       OIDC_JWK_SET_URI: http://keycloak:8180/realms/amane/protocol/openid-connect/certs
       AMANE_CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      AMANE_JIKAN_BASE_URL: ${AMANE_JIKAN_BASE_URL:-https://api.tenrai.org/v1}
     ports:
       - "8080:8080"
     depends_on:
@@ -85,6 +86,27 @@ services:
     depends_on:
       - backend
       - keycloak
+    restart: unless-stopped
+
+  jikan-redis:
+    profiles: ["jikan-local"]
+    image: redis:7-alpine
+    container_name: amane-jikan-redis
+    restart: unless-stopped
+
+  jikan-rest:
+    profiles: ["jikan-local"]
+    image: jikanme/jikan-rest:latest
+    container_name: amane-jikan-rest
+    environment:
+      APP_ENV: production
+      CACHE_DRIVER: redis
+      REDIS_HOST: jikan-redis
+      REDIS_PORT: "6379"
+    ports:
+      - "${JIKAN_LOCAL_PORT:-8085}:8080"
+    depends_on:
+      - jikan-redis
     restart: unless-stopped
 
 volumes:

@@ -187,6 +187,57 @@ class EpisodeServiceTest {
     }
 
     @Test
+    void coalescesConcurrentHydrationsForSameAnimeViaSingleFlightLock() throws Exception {
+        UUID animeId = UUID.randomUUID();
+        Anime anime = anime(animeId, AiringStatus.FINISHED, 2, CatalogStatus.LINKED, new ExternalIds("154587", "52991"),
+                new BigDecimal("8.00"), AmaneScoreMetric.empty());
+        when(animeRepositoryPort.findById(animeId)).thenReturn(Optional.of(anime));
+
+        java.util.concurrent.atomic.AtomicReference<Instant> syncedAtRef = new java.util.concurrent.atomic.AtomicReference<>(null);
+        when(episodeRepositoryPort.findEpisodesSyncedAt(animeId))
+                .thenAnswer(inv -> Optional.ofNullable(syncedAtRef.get()));
+        org.mockito.Mockito.doAnswer(inv -> {
+            syncedAtRef.set(inv.getArgument(1));
+            return null;
+        }).when(episodeRepositoryPort).updateEpisodesSyncedAt(eq(animeId), any());
+
+        java.util.concurrent.CountDownLatch enteredCatalog = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releaseCatalog = new java.util.concurrent.CountDownLatch(1);
+        when(catalogPort.fetchEpisodesByMalId("52991")).thenAnswer(inv -> {
+            enteredCatalog.countDown();
+            releaseCatalog.await(2, java.util.concurrent.TimeUnit.SECONDS);
+            return new EpisodeFetchResult(List.of(
+                    new ExternalEpisodeData(1, "Ep 1", "R1", LocalDate.of(2026, 12, 1), false, false, new BigDecimal("8.00")),
+                    new ExternalEpisodeData(2, "Ep 2", "R2", LocalDate.of(2026, 12, 8), false, false, new BigDecimal("8.50"))
+            ), false);
+        });
+
+        List<AnimeEpisode> stored = List.of(
+                episode(animeId, 1, "Ep 1", LocalDate.of(2026, 12, 1), false, false, new BigDecimal("8.00")),
+                episode(animeId, 2, "Ep 2", LocalDate.of(2026, 12, 8), false, false, new BigDecimal("8.50"))
+        );
+        when(episodeRepositoryPort.upsertEpisodes(eq(animeId), anyList(), eq(NOW))).thenReturn(stored);
+        when(episodeRepositoryPort.findAllByAnimeIdOrderByNumber(animeId)).thenReturn(stored);
+        when(ratingRepositoryPort.findVoteStatsByAnime(animeId)).thenReturn(Map.of());
+
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var firstFuture = executor.submit(() -> service.getAnimeEpisodes(animeId, null, 0, 25));
+            assertThat(enteredCatalog.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var secondFuture = executor.submit(() -> service.getAnimeEpisodes(animeId, null, 0, 25));
+            Thread.sleep(40);
+            releaseCatalog.countDown();
+
+            AnimeEpisodesOverview first = firstFuture.get(3, java.util.concurrent.TimeUnit.SECONDS);
+            AnimeEpisodesOverview second = secondFuture.get(3, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(first.summary().catalogDegraded()).isFalse();
+            assertThat(second.summary().catalogDegraded()).isFalse();
+            assertThat(second.heatmap()).hasSize(2);
+        }
+
+        verify(catalogPort, org.mockito.Mockito.times(1)).fetchEpisodesByMalId("52991");
+    }
+
+    @Test
     void catchesUnexpectedCatalogExceptionAndKeepsPreviousSyncWhenPreviouslySynced() {
         UUID animeId = UUID.randomUUID();
         Anime anime = anime(animeId, AiringStatus.FINISHED, 1, CatalogStatus.LINKED, new ExternalIds("154587", "52991"),

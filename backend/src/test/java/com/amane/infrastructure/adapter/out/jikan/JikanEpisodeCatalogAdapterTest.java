@@ -1,6 +1,7 @@
 package com.amane.infrastructure.adapter.out.jikan;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -264,7 +265,67 @@ class JikanEpisodeCatalogAdapterTest {
     }
 
     @Test
+    void pacesMultiPageRequestsBeyondTwoPagesPerSecondAndPreservesV4PrefixAndUserAgent() {
+        JikanProperties v4Props = new JikanProperties();
+        v4Props.setBaseUrl(wireMock.baseUrl() + "/v4/");
+        v4Props.setConnectTimeout(Duration.ofMillis(500));
+        v4Props.setReadTimeout(Duration.ofMillis(1000));
+        v4Props.setRateLimitMaxWait(Duration.ofMillis(1500));
+        v4Props.setUserAgent("Amane/2.1-test");
+        JikanEpisodeCatalogAdapter v4Adapter = new JikanEpisodeCatalogAdapter(
+                v4Props, new ObjectMapper(), circuitBreaker, retry);
+
+        for (int p = 1; p <= 3; p++) {
+            boolean hasNext = p < 3;
+            wireMock.stubFor(get(urlEqualTo("/v4/anime/21/episodes?page=" + p))
+                    .withHeader("User-Agent", containing("Amane/2.1-test"))
+                    .willReturn(aResponse()
+                            .withStatus(200)
+                            .withHeader("Content-Type", "application/json")
+                            .withBody("""
+                                    {
+                                      "pagination": { "has_next_page": %s },
+                                      "data": [{ "mal_id": %d, "title": "Ep %d", "score": 4.5 }]
+                                    }
+                                    """.formatted(hasNext, p, p))));
+        }
+
+        EpisodeFetchResult result = v4Adapter.fetchEpisodesByMalId("21");
+
+        assertThat(result.degraded()).isFalse();
+        assertThat(result.episodes()).hasSize(3);
+        wireMock.verify(1, getRequestedFor(urlEqualTo("/v4/anime/21/episodes?page=1")));
+        wireMock.verify(1, getRequestedFor(urlEqualTo("/v4/anime/21/episodes?page=2")));
+        wireMock.verify(1, getRequestedFor(urlEqualTo("/v4/anime/21/episodes?page=3")));
+    }
+
+    @Test
+    void preservesAlreadyFetchedPagesWhenLaterPageHitsRateLimitOrError() {
+        properties.setRateLimitMaxWait(Duration.ZERO);
+        for (int p = 1; p <= 3; p++) {
+            wireMock.stubFor(get(urlEqualTo("/anime/1735/episodes?page=" + p))
+                    .willReturn(aResponse()
+                            .withStatus(200)
+                            .withHeader("Content-Type", "application/json")
+                            .withBody("""
+                                    {
+                                      "pagination": { "has_next_page": true },
+                                      "data": [{ "mal_id": %d, "title": "Shippuden %d", "score": 4.0 }]
+                                    }
+                                    """.formatted(p, p))));
+        }
+
+        EpisodeFetchResult result = adapter.fetchEpisodesByMalId("1735");
+
+        assertThat(result.degraded()).isTrue();
+        assertThat(result.episodes()).hasSize(2);
+        assertThat(result.episodes().get(0).episodeNumber()).isEqualTo(1);
+        assertThat(result.episodes().get(1).episodeNumber()).isEqualTo(2);
+    }
+
+    @Test
     void ignoresBlankOrInvalidMalIdsWithoutCallingExternalApi() {
+        assertThat(new JikanProperties().getBaseUrl()).isEqualTo("https://api.tenrai.org/v1");
         assertThat(adapter.fetchEpisodesByMalId(null).degraded()).isFalse();
         assertThat(adapter.fetchEpisodesByMalId("   ").episodes()).isEmpty();
         assertThat(adapter.fetchEpisodesByMalId("abc").episodes()).isEmpty();
